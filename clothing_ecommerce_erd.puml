@@ -1,0 +1,275 @@
+@startuml ClothingStoreERD
+
+title Minimal Clothing E-Commerce ERD
+
+hide methods
+skinparam linetype ortho
+skinparam shadowing false
+
+' ========================= ENUMS =========================
+
+enum UserRole {
+    CUSTOMER
+    ADMIN
+}
+
+enum UserStatus {
+    ACTIVE
+    SUSPENDED
+}
+
+enum ProductStatus {
+    DRAFT
+    ACTIVE
+    ARCHIVED
+}
+
+enum CartStatus {
+    ACTIVE
+    CONVERTED
+    ABANDONED
+}
+
+enum OrderStatus {
+    PENDING
+    CONFIRMED
+    PROCESSING
+    SHIPPED
+    DELIVERED
+    CANCELLED
+}
+
+enum PaymentStatus {
+    PENDING
+    SUCCEEDED
+    FAILED
+    REFUNDED
+}
+
+enum PaymentProvider {
+    PAYMOB
+    STRIPE
+    CASH_ON_DELIVERY
+    OTHER
+}
+
+' ========================= USER =========================
+
+entity "user" as users {
+    * id : uuid <<PK>>
+    --
+    name : string
+    email : string <<UNIQUE>>
+    phoneNumber : string
+    emailVerified : boolean
+    image : json <<NULLABLE>>
+    password : string <<NULLABLE>>
+    role : UserRole
+    status : UserStatus
+    createdAt : timestamp
+    updatedAt : timestamp
+}
+
+' ========================= ADDRESS =======================
+
+entity "address" as addresses {
+    * id : uuid <<PK>>
+    --
+    userId : uuid <<FK>>
+    label : string
+    countryCode : string
+    governorate : string
+    city : string
+    area : string <<NULLABLE>>
+    street : string
+    building : string <<NULLABLE>>
+    floor : string <<NULLABLE>>
+    apartment : string <<NULLABLE>>
+    landmark : string <<NULLABLE>>
+    phoneNumber : string <<NULLABLE>>
+    latitude : float <<NULLABLE>>
+    longitude : float <<NULLABLE>>
+    isDefault : boolean
+    createdAt : timestamp
+    updatedAt : timestamp
+}
+
+' ========================= AUTH =========================
+
+entity "refresh_token" as refresh_tokens {
+    * id : uuid <<PK>>
+    --
+    userId : uuid <<FK>>
+    tokenHash : string <<UNIQUE>>
+    expiresAt : timestamp
+    revokedAt : timestamp <<NULLABLE>>
+    createdAt : timestamp
+}
+
+' ========================= CATEGORY ====================
+
+entity "category" as categories {
+    * id : uuid <<PK>>
+    --
+    name : string
+    slug : string <<UNIQUE>>
+}
+
+' ========================= PRODUCT ======================
+
+entity "product" as products {
+    * id : uuid <<PK>>
+    --
+    categoryId : uuid <<FK>>
+    name : string
+    slug : string <<UNIQUE>>
+    description : text <<NULLABLE>>
+    image : json <<NULLABLE>>
+    status : ProductStatus
+    createdAt : timestamp
+    updatedAt : timestamp
+}
+
+' ========================= VARIANT ======================
+
+entity "product_variant" as variants {
+    * id : uuid <<PK>>
+    --
+    productId : uuid <<FK>>
+    sku : string <<UNIQUE>>
+    size : string
+    color : string
+    price : decimal(12,2)
+    stock : integer
+}
+
+' ========================= CART =========================
+
+entity "cart" as carts {
+    * id : uuid <<PK>>
+    --
+    userId : uuid <<FK>>
+    status : CartStatus
+    createdAt : timestamp
+    updatedAt : timestamp
+}
+
+entity "cart_item" as cart_items {
+    * id : uuid <<PK>>
+    --
+    cartId : uuid <<FK>>
+    variantId : uuid <<FK>>
+    quantity : integer
+}
+
+' ========================= ORDER ========================
+
+entity "customer_order" as orders {
+    * id : uuid <<PK>>
+    --
+    userId : uuid <<FK>>
+    addressId : uuid <<FK, NULLABLE>>
+    orderNumber : string <<UNIQUE>>
+    status : OrderStatus
+    currency : char(3)
+    subtotal : decimal(12,2)
+    shippingFee : decimal(12,2)
+    totalAmount : decimal(12,2)
+    shippingAddress : jsonb
+    createdAt : timestamp
+    updatedAt : timestamp
+}
+
+entity "order_item" as order_items {
+    * id : uuid <<PK>>
+    --
+    orderId : uuid <<FK>>
+    variantId : uuid <<FK, NULLABLE>>
+    productName : string
+    sku : string
+    size : string
+    color : string
+    unitPrice : decimal(12,2)
+    quantity : integer
+    lineTotal : decimal(12,2)
+}
+
+' ========================= PAYMENT ======================
+
+entity "payment" as payments {
+    * id : uuid <<PK>>
+    --
+    orderId : uuid <<FK>>
+    provider : PaymentProvider
+    status : PaymentStatus
+    amount : decimal(12,2)
+    currency : char(3)
+    transactionId : string <<NULLABLE>>
+    paidAt : timestamp <<NULLABLE>>
+    createdAt : timestamp
+}
+
+' ========================= SITE SETTINGS ===============
+
+entity "site_setting" as site_settings {
+    * id : uuid <<PK>>
+    --
+    key : string <<UNIQUE>>
+    value : jsonb
+    updatedByAdminId : uuid <<FK, NULLABLE>>
+    updatedAt : timestamp
+}
+
+' ========================= RELATIONSHIPS =================
+
+users ||--o{ carts : owns
+users ||--o{ orders : places
+users ||--o{ refresh_tokens : has
+users ||--o{ addresses : has
+addresses |o--o{ orders : used_in
+
+categories ||--o{ products : contains
+products ||--o{ variants : has
+
+carts ||--o{ cart_items : contains
+variants ||--o{ cart_items : selected
+
+orders ||--|{ order_items : contains
+variants |o--o{ order_items : references
+
+orders ||--o{ payments : has_attempts
+
+users |o--o{ site_settings : updates
+
+' ========================= NOTES ========================
+
+note right of users
+    Better Auth manages the user identity.
+    ADMIN is a role, not a separate table.
+
+    Better Auth also manages its own
+    session, account and verification tables.
+end note
+
+note bottom of variants
+    Every size/color combination has
+    its own SKU, price and stock.
+
+    Enforce SKU uniqueness in the database.
+end note
+
+note bottom of orders
+    shippingAddress is a checkout snapshot.
+
+    Order items preserve product details
+    and prices even if the product changes.
+end note
+
+note bottom of payments
+    Verify payment-provider webhooks.
+
+    CASH_ON_DELIVERY remains PENDING
+    until payment is collected.
+end note
+
+@enduml
