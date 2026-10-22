@@ -1157,8 +1157,11 @@
                   "kind": "scalar"
                 }
               },
-              "image": {
-                "nullable": true,
+              "images": {
+                "many": {
+                  "elementNullable": false
+                },
+                "nullable": false,
                 "type": {
                   "codecId": "pg/json@1",
                   "kind": "scalar"
@@ -1246,8 +1249,8 @@
                 "id": {
                   "column": "id"
                 },
-                "image": {
-                  "column": "image"
+                "images": {
+                  "column": "images"
                 },
                 "name": {
                   "column": "name"
@@ -2537,6 +2540,11 @@
             "product": {
               "checks": [
                 {
+                  "expression": "array_position(\"images\", NULL) IS NULL",
+                  "name": "product_images_elem_not_null_2f12556f",
+                  "prefix": "product_images_elem_not_null"
+                },
+                {
                   "expression": "\"status\" IN ('DRAFT', 'ACTIVE', 'ARCHIVED')",
                   "name": "product_status_check_29df5947",
                   "prefix": "product_status_check"
@@ -2567,10 +2575,13 @@
                   "dataType": "pg/uuid",
                   "nullable": false
                 },
-                "image": {
+                "images": {
                   "codecId": "pg/json@1",
                   "dataType": "pg/json",
-                  "nullable": true
+                  "many": {
+                    "elementNullable": false
+                  },
+                  "nullable": false
                 },
                 "name": {
                   "codecId": "pg/text@1",
@@ -3064,7 +3075,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "a1a261725dfe69e1fa69a9ead1f442716f8f638d48702318b695b1baf3b8f85d"
+    "storageHash": "bc7cd0d3d4e0683099a995b731ab8be7571b6a3d2ddffd01839335172c2f5261"
   },
   "execution": {
     "executionHash": "c937c59e6fb6f686f9206d579192469a92d331de5661c99470fe3dd10ed7763f",

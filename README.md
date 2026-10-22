@@ -38,8 +38,7 @@ Nizak/
     │   │   ├── cart/           # User cart and cart items
     │   │   ├── order/          # Checkout, order items snapshot, tracking
     │   │   ├── payment/        # Payment records and gateway transactions
-    │   │   ├── setting/        # Site configuration & admin key-value store
-    │   │   └── upload/         # Media upload endpoints
+    │   │   └── setting/        # Site configuration & admin key-value store
     │   ├── prisma/             # Contract schema, emitted types, and DB client
     │   │   ├── contract.prisma # Prisma 8 contract model definition
     │   │   ├── contract.d.ts   # Generated TypeScript types
@@ -78,7 +77,7 @@ For a visual representation of all tables and relationships, inspect [`clothing_
 - **`Address`**: Delivery addresses with coordinate support and single-active `isDefault` enforcement per user.
 - **`RefreshToken`**: Secure hashed refresh tokens with expiration tracking.
 - **`Category`**: Catalog grouping with unique slugs.
-- **`Product` & `ProductVariant`**: Products linked to categories with JSON image metadata; variants define SKU, size, color, numeric price, and real-time stock levels.
+- **`Product` & `ProductVariant`**: Products linked to categories with multi-image Cloudinary gallery array (`images: Json[]`); variants define SKU (with auto-generation), size, color, numeric price, and real-time stock levels.
 - **`Cart` & `CartItem`**: Persistent customer carts (`ACTIVE`, `CONVERTED`, `ABANDONED`).
 - **`CustomerOrder` & `OrderItem`**: Immutable orders snapshotting historical shipping addresses and item pricing at purchase time.
 - **`Payment`**: Payment audit records with gateway transaction IDs and provider statuses.
@@ -218,11 +217,26 @@ All routes are mounted under the `/api` prefix.
 ### 👕 Products & Catalog (`/api/products`)
 | Method | Endpoint | Description | Access |
 |---|---|---|---|
-| `GET` | `/api/products` | Query products with pagination, category filter & search | Public |
-| `GET` | `/api/products/:slug` | Fetch single product by slug with variants | Public |
-| `POST` | `/api/products` | Create product with variants | Admin |
-| `PATCH` | `/api/products/:id` | Update product details | Admin |
-| `DELETE`| `/api/products/:id` | Remove product | Admin |
+| `GET` | `/api/products` | Query active products with pagination, category filter & search | Public |
+| `GET` | `/api/products/admin` | Query all products with status filter, pagination & search | Admin |
+| `GET` | `/api/products/admin/:id` | Fetch full single product details by ID | Admin |
+| `GET` | `/api/products/:slug` | Fetch single product by slug with category and variants | Public |
+| `POST` | `/api/products` | Create product with images (up to 10) and initial variants | Admin |
+| `PATCH` | `/api/products/:id` | Update product details and optionally append images | Admin |
+| `DELETE`| `/api/products/:id` | Remove product and all Cloudinary assets | Admin |
+| `DELETE`| `/api/products/:id/images/:imageId` | Remove single image from Cloudinary & product | Admin |
+| `POST` | `/api/products/:id/variants` | Add new variant to existing product (auto/custom SKU) | Admin |
+| `PATCH` | `/api/products/:id/variants/:variantId` | Update specific variant (price, stock, size, color, SKU) | Admin |
+| `DELETE`| `/api/products/:id/variants/:variantId` | Remove specific variant | Admin |
+
+### 🏷️ Categories (`/api/categories`)
+| Method | Endpoint | Description | Access |
+|---|---|---|---|
+| `GET` | `/api/categories` | Query all categories with pagination & search | Public |
+| `GET` | `/api/categories/:slug` | Fetch single category by slug | Public |
+| `POST` | `/api/categories` | Create new category | Admin |
+| `PATCH` | `/api/categories/:id` | Update category name / slug | Admin |
+| `DELETE`| `/api/categories/:id` | Remove category | Admin |
 
 ### 🛒 Cart (`/api/cart`)
 | Method | Endpoint | Description | Access |
@@ -241,6 +255,13 @@ All routes are mounted under the `/api` prefix.
 | `GET` | `/api/orders/:orderId` | Retrieve order breakdown and items | Authenticated |
 | `PATCH` | `/api/orders/:orderId/status` | Update order fulfillment status | Admin |
 | `POST` | `/api/payments` | Record payment transaction | Authenticated |
+
+### ⚙️ Site Settings (`/api/settings`)
+| Method | Endpoint | Description | Access |
+|---|---|---|---|
+| `GET` | `/api/settings` | Retrieve all site settings | Public |
+| `GET` | `/api/settings/:key` | Retrieve specific site setting by key | Public |
+| `PUT` | `/api/settings` | Upsert store setting key-value pair | Admin |
 
 ---
 

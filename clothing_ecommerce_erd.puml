@@ -124,7 +124,7 @@ entity "product" as products {
     name : string
     slug : string <<UNIQUE>>
     description : text <<NULLABLE>>
-    image : json <<NULLABLE>>
+    images : json[]
     status : ProductStatus
     createdAt : timestamp
     updatedAt : timestamp
@@ -244,11 +244,10 @@ users |o--o{ site_settings : updates
 ' ========================= NOTES ========================
 
 note right of users
-    Better Auth manages the user identity.
+    Authentication is handled via JWT access/refresh tokens
+    and Redis-backed OTP email verification.
     ADMIN is a role, not a separate table.
-
-    Better Auth also manages its own
-    session, account and verification tables.
+    Refresh tokens are stored in the refresh_token table.
 end note
 
 note bottom of variants

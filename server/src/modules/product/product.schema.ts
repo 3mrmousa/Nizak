@@ -1,28 +1,32 @@
 import { z } from "zod";
 
 export const variantSchema = z.object({
-  sku: z.string().min(1, "SKU is required"),
+  sku: z.string().min(1, "SKU is required").optional(),
   size: z.string().min(1, "Size is required"),
   color: z.string().min(1, "Color is required"),
-  price: z.number().positive("Price must be positive"),
-  stock: z.number().int().nonnegative("Stock cannot be negative"),
+  price: z.coerce.number().positive("Price must be positive"),
+  stock: z.coerce.number().int().nonnegative("Stock cannot be negative"),
 });
 
-export const productImageSchema = z.object({
-  secure_url: z.string().optional(),
-  public_id: z.string().optional(),
-  url: z.string().optional(),
-  publicId: z.string().optional(),
-});
 
 export const productBodySchema = z.object({
   categoryId: z.string().uuid("Invalid category ID"),
   name: z.string().min(2, "Product name is required"),
   slug: z.string().min(2, "Slug is required"),
   description: z.string().optional(),
-  image: productImageSchema.optional(),
   status: z.enum(["DRAFT", "ACTIVE", "ARCHIVED"]).default("DRAFT"),
-  variants: z.array(variantSchema).optional(),
+  variants: z
+    .preprocess((val) => {
+      if (typeof val === "string") {
+        try {
+          return JSON.parse(val);
+        } catch {
+          return val;
+        }
+      }
+      return val;
+    }, z.array(variantSchema))
+    .optional(),
 });
 
 export const createProductSchema = z.object({
@@ -34,6 +38,34 @@ export const updateProductSchema = z.object({
     id: z.string().uuid("Invalid product ID"),
   }),
   body: productBodySchema.partial(),
+});
+
+export const addProductVariantSchema = z.object({
+  params: z.object({
+    id: z.string().uuid("Invalid product ID"),
+  }),
+  body: variantSchema,
+});
+
+export const updateProductVariantSchema = z.object({
+  params: z.object({
+    id: z.string().uuid("Invalid product ID"),
+    variantId: z.string().uuid("Invalid variant ID"),
+  }),
+  body: variantSchema.partial(),
+});
+
+export const deleteProductVariantSchema = z.object({
+  params: z.object({
+    id: z.string().uuid("Invalid product ID"),
+    variantId: z.string().uuid("Invalid variant ID"),
+  }),
+});
+
+export const getProductByIdSchema = z.object({
+  params: z.object({
+    id: z.string().uuid("Invalid product ID"),
+  }),
 });
 
 export const getProductBySlugSchema = z.object({
@@ -48,7 +80,23 @@ export const deleteProductSchema = z.object({
   }),
 });
 
-export const productQuerySchema = z.object({
+export const deleteProductImageSchema = z.object({
+  params: z.object({
+    id: z.string().uuid("Invalid product ID"),
+    imageId: z.string().min(1, "Image ID is required"),
+  }),
+});
+
+export const productForCustomerQuerySchema = z.object({
+  query: z.object({
+    page: z.coerce.number().int().positive().default(1),
+    limit: z.coerce.number().int().positive().default(20),
+    categoryId: z.string().uuid().optional(),
+    search: z.string().optional(),
+  }),
+});
+
+export const productForAdminQuerySchema = z.object({
   query: z.object({
     page: z.coerce.number().int().positive().default(1),
     limit: z.coerce.number().int().positive().default(20),
@@ -67,11 +115,42 @@ export type UpdateProductSchema = z.infer<typeof updateProductSchema>;
 export type UpdateProductBodyInput = UpdateProductSchema["body"];
 export type UpdateProductParamsInput = UpdateProductSchema["params"];
 
+export type AddProductVariantSchema = z.infer<typeof addProductVariantSchema>;
+export type AddProductVariantBodyInput = AddProductVariantSchema["body"];
+export type AddProductVariantParamsInput = AddProductVariantSchema["params"];
+
+export type UpdateProductVariantSchema = z.infer<
+  typeof updateProductVariantSchema
+>;
+export type UpdateProductVariantBodyInput = UpdateProductVariantSchema["body"];
+export type UpdateProductVariantParamsInput =
+  UpdateProductVariantSchema["params"];
+
+export type DeleteProductVariantSchema = z.infer<
+  typeof deleteProductVariantSchema
+>;
+export type DeleteProductVariantParamsInput =
+  DeleteProductVariantSchema["params"];
+
+export type GetProductByIdSchema = z.infer<typeof getProductByIdSchema>;
+export type GetProductByIdParamsInput = GetProductByIdSchema["params"];
+
 export type GetProductBySlugSchema = z.infer<typeof getProductBySlugSchema>;
 export type GetProductBySlugParamsInput = GetProductBySlugSchema["params"];
 
 export type DeleteProductSchema = z.infer<typeof deleteProductSchema>;
 export type DeleteProductParamsInput = DeleteProductSchema["params"];
 
-export type ProductQuerySchema = z.infer<typeof productQuerySchema>;
-export type ProductQueryInput = ProductQuerySchema["query"];
+export type DeleteProductImageSchema = z.infer<typeof deleteProductImageSchema>;
+export type DeleteProductImageParamsInput = DeleteProductImageSchema["params"];
+
+export type ProductForCustomerQuerySchema = z.infer<
+  typeof productForCustomerQuerySchema
+>;
+export type ProductForCustomerQueryInput =
+  ProductForCustomerQuerySchema["query"];
+
+export type ProductForAdminQuerySchema = z.infer<
+  typeof productForAdminQuerySchema
+>;
+export type ProductForAdminQueryInput = ProductForAdminQuerySchema["query"];

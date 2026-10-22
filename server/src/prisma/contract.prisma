@@ -137,7 +137,7 @@ model Product {
   name        String
   slug        String            @unique
   description String?
-  image       Json?
+  images       Json[]
   status      ProductStatus     @default(DRAFT)
   createdAt   TimestamptzString @default(now())
   updatedAt   temporal.updatedAtString()

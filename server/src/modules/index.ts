@@ -7,7 +7,6 @@ import { cartRouter } from "./cart/cart.routes.js";
 import { orderRouter } from "./order/order.routes.js";
 import { paymentRouter } from "./payment/payment.routes.js";
 import { settingRouter } from "./setting/setting.routes.js";
-import { uploadRouter } from "./upload/upload.routes.js";
 
 export const apiRouter = Router();
 
@@ -19,4 +18,3 @@ apiRouter.use("/cart", cartRouter);
 apiRouter.use("/orders", orderRouter);
 apiRouter.use("/payments", paymentRouter);
 apiRouter.use("/settings", settingRouter);
-apiRouter.use("/uploads", uploadRouter);

@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'a1a261725dfe69e1fa69a9ead1f442716f8f638d48702318b695b1baf3b8f85d'>;
+  StorageHashBase<'bc7cd0d3d4e0683099a995b731ab8be7571b6a3d2ddffd01839335172c2f5261'>;
 export type ExecutionHash =
   ExecutionHashBase<'c937c59e6fb6f686f9206d579192469a92d331de5661c99470fe3dd10ed7763f'>;
 export type ProfileHash =
@@ -315,7 +315,7 @@ export type FieldOutputTypes = {
       readonly createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
       readonly description: CodecTypes['pg/text@1']['output'] | null;
       readonly id: CodecTypes['pg/uuid@1']['output'];
-      readonly image: CodecTypes['pg/json@1']['output'] | null;
+      readonly images: ReadonlyArray<CodecTypes['pg/json@1']['output']>;
       readonly name: CodecTypes['pg/text@1']['output'];
       readonly slug: CodecTypes['pg/text@1']['output'];
       readonly status: 'DRAFT' | 'ACTIVE' | 'ARCHIVED';
@@ -443,7 +443,7 @@ export type FieldInputTypes = {
       readonly createdAt: CodecTypes['pg/timestamptz-string@1']['input'];
       readonly description: CodecTypes['pg/text@1']['input'] | null;
       readonly id: CodecTypes['pg/uuid@1']['input'];
-      readonly image: CodecTypes['pg/json@1']['input'] | null;
+      readonly images: ReadonlyArray<CodecTypes['pg/json@1']['input']>;
       readonly name: CodecTypes['pg/text@1']['input'];
       readonly slug: CodecTypes['pg/text@1']['input'];
       readonly status: 'DRAFT' | 'ACTIVE' | 'ARCHIVED';
@@ -571,7 +571,7 @@ export type StorageColumnTypes = {
       readonly createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
       readonly description: CodecTypes['pg/text@1']['output'] | null;
       readonly id: CodecTypes['pg/uuid@1']['output'];
-      readonly image: CodecTypes['pg/json@1']['output'] | null;
+      readonly images: ReadonlyArray<CodecTypes['pg/json@1']['output']>;
       readonly name: CodecTypes['pg/text@1']['output'];
       readonly slug: CodecTypes['pg/text@1']['output'];
       readonly status: 'DRAFT' | 'ACTIVE' | 'ARCHIVED';
@@ -699,7 +699,7 @@ export type StorageColumnInputTypes = {
       readonly createdAt: CodecTypes['pg/timestamptz-string@1']['input'];
       readonly description: CodecTypes['pg/text@1']['input'] | null;
       readonly id: CodecTypes['pg/uuid@1']['input'];
-      readonly image: CodecTypes['pg/json@1']['input'] | null;
+      readonly images: ReadonlyArray<CodecTypes['pg/json@1']['input']>;
       readonly name: CodecTypes['pg/text@1']['input'];
       readonly slug: CodecTypes['pg/text@1']['input'];
       readonly status: 'DRAFT' | 'ACTIVE' | 'ARCHIVED';
@@ -847,7 +847,7 @@ export namespace Models {
     createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
     description: CodecTypes['pg/text@1']['output'] | null;
     id: CodecTypes['pg/uuid@1']['output'];
-    image: CodecTypes['pg/json@1']['output'] | null;
+    images: ReadonlyArray<CodecTypes['pg/json@1']['output']>;
     name: CodecTypes['pg/text@1']['output'];
     slug: CodecTypes['pg/text@1']['output'];
     status: 'DRAFT' | 'ACTIVE' | 'ARCHIVED';
@@ -1591,11 +1591,11 @@ type ContractBase = Omit<
                   readonly nullable: false;
                   readonly many: false;
                 };
-                readonly image: {
+                readonly images: {
                   readonly dataType: 'pg/json';
                   readonly codecId: 'pg/json@1';
-                  readonly nullable: true;
-                  readonly many: false;
+                  readonly nullable: false;
+                  readonly many: { readonly elementNullable: false };
                 };
                 readonly name: {
                   readonly dataType: 'pg/text';
@@ -2596,9 +2596,10 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/uuid@1' };
               };
-              readonly image: {
-                readonly nullable: true;
+              readonly images: {
+                readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/json@1' };
+                readonly many: { readonly elementNullable: false };
               };
               readonly name: {
                 readonly nullable: false;
@@ -2653,7 +2654,7 @@ type ContractBase = Omit<
                 readonly createdAt: { readonly column: 'createdAt' };
                 readonly description: { readonly column: 'description' };
                 readonly id: { readonly column: 'id' };
-                readonly image: { readonly column: 'image' };
+                readonly images: { readonly column: 'images' };
                 readonly name: { readonly column: 'name' };
                 readonly slug: { readonly column: 'slug' };
                 readonly status: { readonly column: 'status' };
