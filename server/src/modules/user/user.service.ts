@@ -38,6 +38,7 @@ import {
   deleteFromCloudinary,
 } from "../../utils/cloudinary/index.js";
 
+// Profile
 export async function getProfile(userId: string) {
   const user = await db.orm.public.User.first({ id: userId });
   if (!user) {
@@ -88,6 +89,81 @@ export async function updateProfile(
   };
 }
 
+export async function updateProfileImage(
+  userId: string,
+  file: Express.Multer.File | undefined,
+) {
+  if (!file) {
+    throw new AppError("No image file provided", 400);
+  }
+
+  const user = await db.orm.public.User.first({ id: userId });
+  if (!user) {
+    throw new AppError("User not found", 404);
+  }
+
+  const uploadResult = await uploadPFPToCloudinary(file.buffer);
+
+  const profilePictureJson: ProfileImageJson = {
+    secure_url: uploadResult.secure_url,
+    public_id: uploadResult.public_id,
+  };
+
+  if (user.image) {
+    const oldPublicId = (user.image as unknown as ProfileImageJson)?.public_id;
+    if (oldPublicId) {
+      await deleteFromCloudinary(oldPublicId).catch(() => {});
+    }
+  }
+
+  await db.orm.public.User.where({ id: userId }).update({
+    image: profilePictureJson,
+  });
+
+  const updatedUser = await db.orm.public.User.first({ id: userId });
+  return {
+    id: updatedUser!.id,
+    name: updatedUser!.name,
+    email: updatedUser!.email,
+    phoneNumber: updatedUser!.phoneNumber,
+    emailVerified: updatedUser!.emailVerified,
+    image: updatedUser!.image,
+    role: updatedUser!.role,
+    status: updatedUser!.status,
+  };
+}
+
+export async function removeProfileImage(userId: string) {
+  const user = await db.orm.public.User.first({ id: userId });
+  if (!user) {
+    throw new AppError("User not found", 404);
+  }
+
+  if (user.image) {
+    const publicId = (user.image as unknown as ProfileImageJson)?.public_id;
+    if (publicId) {
+      await deleteFromCloudinary(publicId).catch(() => {});
+    }
+  }
+
+  await db.orm.public.User.where({ id: userId }).update({
+    image: null,
+  });
+
+  const updatedUser = await db.orm.public.User.first({ id: userId });
+  return {
+    id: updatedUser!.id,
+    name: updatedUser!.name,
+    email: updatedUser!.email,
+    phoneNumber: updatedUser!.phoneNumber,
+    emailVerified: updatedUser!.emailVerified,
+    image: null,
+    role: updatedUser!.role,
+    status: updatedUser!.status,
+  };
+}
+
+// Addresses
 export async function addAddress(userId: string, input: AddAddressBodyInput) {
   const {
     label,
@@ -240,123 +316,7 @@ export async function deleteAddress(userId: string, addressId: string) {
   return { message: "Address deleted successfully" };
 }
 
-export async function updateProfileImage(
-  userId: string,
-  file: Express.Multer.File | undefined,
-) {
-  if (!file) {
-    throw new AppError("No image file provided", 400);
-  }
-
-  const user = await db.orm.public.User.first({ id: userId });
-  if (!user) {
-    throw new AppError("User not found", 404);
-  }
-
-  const uploadResult = await uploadPFPToCloudinary(file.buffer);
-
-  const profilePictureJson: ProfileImageJson = {
-    secure_url: uploadResult.secure_url,
-    public_id: uploadResult.public_id,
-  };
-
-  if (user.image) {
-    const oldPublicId = (user.image as unknown as ProfileImageJson)?.public_id;
-    if (oldPublicId) {
-      await deleteFromCloudinary(oldPublicId).catch(() => {});
-    }
-  }
-
-  await db.orm.public.User.where({ id: userId }).update({
-    image: profilePictureJson,
-  });
-
-  const updatedUser = await db.orm.public.User.first({ id: userId });
-  return {
-    id: updatedUser!.id,
-    name: updatedUser!.name,
-    email: updatedUser!.email,
-    phoneNumber: updatedUser!.phoneNumber,
-    emailVerified: updatedUser!.emailVerified,
-    image: updatedUser!.image,
-    role: updatedUser!.role,
-    status: updatedUser!.status,
-  };
-}
-
-export async function removeProfileImage(userId: string) {
-  const user = await db.orm.public.User.first({ id: userId });
-  if (!user) {
-    throw new AppError("User not found", 404);
-  }
-
-  if (user.image) {
-    const publicId = (user.image as unknown as ProfileImageJson)?.public_id;
-    if (publicId) {
-      await deleteFromCloudinary(publicId).catch(() => {});
-    }
-  }
-
-  await db.orm.public.User.where({ id: userId }).update({
-    image: null,
-  });
-
-  const updatedUser = await db.orm.public.User.first({ id: userId });
-  return {
-    id: updatedUser!.id,
-    name: updatedUser!.name,
-    email: updatedUser!.email,
-    phoneNumber: updatedUser!.phoneNumber,
-    emailVerified: updatedUser!.emailVerified,
-    image: null,
-    role: updatedUser!.role,
-    status: updatedUser!.status,
-  };
-}
-
-export async function listUsers() {
-  const users = await db.orm.public.User.all();
-  const safeUsers = users.map((u) => ({
-    id: u.id,
-    name: u.name,
-    email: u.email,
-    phoneNumber: u.phoneNumber,
-    emailVerified: u.emailVerified,
-    image: u.image,
-    role: u.role,
-    status: u.status,
-    createdAt: u.createdAt,
-  }));
-  return { users: safeUsers, total: safeUsers.length };
-}
-
-export async function updateUserRoleStatus(
-  userId: string,
-  input: UpdateUserRoleStatusBodyInput,
-) {
-  const user = await db.orm.public.User.first({ id: userId });
-  if (!user) {
-    throw new AppError("User not found", 404);
-  }
-
-  const updateData: Record<string, unknown> = {};
-  if (input.role !== undefined) updateData.role = input.role;
-  if (input.status !== undefined) updateData.status = input.status;
-
-  if (Object.keys(updateData).length > 0) {
-    await db.orm.public.User.where({ id: userId }).update(updateData);
-  }
-
-  const updatedUser = await db.orm.public.User.first({ id: userId });
-  return {
-    id: updatedUser!.id,
-    name: updatedUser!.name,
-    email: updatedUser!.email,
-    role: updatedUser!.role,
-    status: updatedUser!.status,
-  };
-}
-
+// Change Password
 export async function verifyCurrentPassword(
   userId: string,
   input: VerifyCurrentPasswordBodyInput,
@@ -448,6 +408,7 @@ export async function changePassword(
   };
 }
 
+// Change Email
 export async function requestChangeEmail(
   userId: string,
   input: RequestChangeEmailBodyInput,
@@ -598,19 +559,63 @@ export async function verifyNewEmailOtp(
   };
 }
 
+// Admin - Manage Users
+export async function listUsers() {
+  const users = await db.orm.public.User.all();
+  const safeUsers = users.map((u) => ({
+    id: u.id,
+    name: u.name,
+    email: u.email,
+    phoneNumber: u.phoneNumber,
+    emailVerified: u.emailVerified,
+    image: u.image,
+    role: u.role,
+    status: u.status,
+    createdAt: u.createdAt,
+  }));
+  return { users: safeUsers, total: safeUsers.length };
+}
+
+export async function updateUserRoleStatus(
+  userId: string,
+  input: UpdateUserRoleStatusBodyInput,
+) {
+  const user = await db.orm.public.User.first({ id: userId });
+  if (!user) {
+    throw new AppError("User not found", 404);
+  }
+
+  const updateData: Record<string, unknown> = {};
+  if (input.role !== undefined) updateData.role = input.role;
+  if (input.status !== undefined) updateData.status = input.status;
+
+  if (Object.keys(updateData).length > 0) {
+    await db.orm.public.User.where({ id: userId }).update(updateData);
+  }
+
+  const updatedUser = await db.orm.public.User.first({ id: userId });
+  return {
+    id: updatedUser!.id,
+    name: updatedUser!.name,
+    email: updatedUser!.email,
+    role: updatedUser!.role,
+    status: updatedUser!.status,
+  };
+}
+
 export const userService = {
   getProfile,
   updateProfile,
   updateProfileImage,
   removeProfileImage,
-  listUsers,
-  updateUserRoleStatus,
+  addAddress,
+  updateAddress,
+  deleteAddress,
   verifyCurrentPassword,
   changePassword,
   requestChangeEmail,
   verifyCurrentEmailOtp,
   verifyNewEmailOtp,
-  addAddress,
-  updateAddress,
-  deleteAddress,
+  listUsers,
+  updateUserRoleStatus,
 };

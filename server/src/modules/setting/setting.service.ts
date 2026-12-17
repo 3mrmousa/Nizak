@@ -2,6 +2,7 @@ import { db } from "../../prisma/db.js";
 import AppError from "../../utils/errors/AppError.js";
 import type { SetSettingBodyInput } from "./setting.schema.js";
 
+// Public - Read Settings
 export async function getAllSettings() {
   const settings = await db.orm.public.SiteSetting.all();
   return { settings };
@@ -15,6 +16,7 @@ export async function getSettingByKey(key: string) {
   return setting;
 }
 
+// Admin - Manage Settings
 export async function setSetting(input: SetSettingBodyInput, updatedByAdminId?: string) {
   const existing = await db.orm.public.SiteSetting.where((s) => s.key.eq(input.key)).first();
   if (existing) {

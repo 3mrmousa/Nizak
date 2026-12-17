@@ -10,6 +10,9 @@ import {
 
 export const paymentRouter = Router();
 
+// Customer - Payments
 paymentRouter.post("/initiate", authenticate, validate(initiatePaymentSchema), initiate);
-paymentRouter.post("/webhook", validate(webhookPaymentSchema), webhook);
 paymentRouter.get("/order/:orderId", authenticate, validate(getPaymentByOrderSchema), getByOrder);
+
+// Payment Webhook
+paymentRouter.post("/webhook", validate(webhookPaymentSchema), webhook);

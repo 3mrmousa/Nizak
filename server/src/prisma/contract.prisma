@@ -163,6 +163,7 @@ model ProductVariant {
   orderItems OrderItem[]
 
   @@index([productId])
+  @@unique([productId, sku])
   @@map("product_variant")
 }
 
@@ -196,18 +197,19 @@ model CartItem {
 }
 
 model CustomerOrder {
-  id              Uuid              @id @default(uuid())
-  userId          Uuid
-  addressId       Uuid?
-  orderNumber     String            @unique
-  status          OrderStatus       @default(PENDING)
-  currency        String
-  subtotal        Decimal
-  shippingFee     Decimal
-  totalAmount     Decimal
-  shippingAddress Json
-  createdAt       TimestamptzString @default(now())
-  updatedAt       temporal.updatedAtString()
+  id                 Uuid              @id @default(uuid())
+  userId             Uuid
+  addressId          Uuid?
+  orderNumber        String            @unique
+  status             OrderStatus       @default(PENDING)
+  cancellationReason String?
+  currency           String
+  subtotal           Decimal
+  shippingFee        Decimal
+  totalAmount        Decimal
+  shippingAddress    Json
+  createdAt          TimestamptzString @default(now())
+  updatedAt          temporal.updatedAtString()
 
   user            User              @relation(fields: [userId], references: [id])
   address         Address?          @relation(fields: [addressId], references: [id], onDelete: SetNull)

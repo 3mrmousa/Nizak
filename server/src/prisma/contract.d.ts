@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'bc7cd0d3d4e0683099a995b731ab8be7571b6a3d2ddffd01839335172c2f5261'>;
+  StorageHashBase<'5accbdd12254bd29c6d2c66f780b915852a1bb8c67cd9bbdb732c098926da4cd'>;
 export type ExecutionHash =
   ExecutionHashBase<'c937c59e6fb6f686f9206d579192469a92d331de5661c99470fe3dd10ed7763f'>;
 export type ProfileHash =
@@ -274,6 +274,7 @@ export type FieldOutputTypes = {
     };
     readonly CustomerOrder: {
       readonly addressId: CodecTypes['pg/uuid@1']['output'] | null;
+      readonly cancellationReason: CodecTypes['pg/text@1']['output'] | null;
       readonly createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
       readonly currency: CodecTypes['pg/text@1']['output'];
       readonly id: CodecTypes['pg/uuid@1']['output'];
@@ -402,6 +403,7 @@ export type FieldInputTypes = {
     };
     readonly CustomerOrder: {
       readonly addressId: CodecTypes['pg/uuid@1']['input'] | null;
+      readonly cancellationReason: CodecTypes['pg/text@1']['input'] | null;
       readonly createdAt: CodecTypes['pg/timestamptz-string@1']['input'];
       readonly currency: CodecTypes['pg/text@1']['input'];
       readonly id: CodecTypes['pg/uuid@1']['input'];
@@ -530,6 +532,7 @@ export type StorageColumnTypes = {
     };
     readonly customer_order: {
       readonly addressId: CodecTypes['pg/uuid@1']['output'] | null;
+      readonly cancellationReason: CodecTypes['pg/text@1']['output'] | null;
       readonly createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
       readonly currency: CodecTypes['pg/text@1']['output'];
       readonly id: CodecTypes['pg/uuid@1']['output'];
@@ -658,6 +661,7 @@ export type StorageColumnInputTypes = {
     };
     readonly customer_order: {
       readonly addressId: CodecTypes['pg/uuid@1']['input'] | null;
+      readonly cancellationReason: CodecTypes['pg/text@1']['input'] | null;
       readonly createdAt: CodecTypes['pg/timestamptz-string@1']['input'];
       readonly currency: CodecTypes['pg/text@1']['input'];
       readonly id: CodecTypes['pg/uuid@1']['input'];
@@ -797,6 +801,7 @@ export namespace Models {
   };
   export type public_CustomerOrder = {
     addressId: CodecTypes['pg/uuid@1']['output'] | null;
+    cancellationReason: CodecTypes['pg/text@1']['output'] | null;
     createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
     currency: CodecTypes['pg/text@1']['output'];
     id: CodecTypes['pg/uuid@1']['output'];
@@ -1256,6 +1261,12 @@ type ContractBase = Omit<
                   readonly nullable: true;
                   readonly many: false;
                 };
+                readonly cancellationReason: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
                 readonly createdAt: {
                   readonly dataType: 'pg/timestamptz';
                   readonly codecId: 'pg/timestamptz-string@1';
@@ -1697,7 +1708,10 @@ type ContractBase = Omit<
                 };
               };
               primaryKey: { readonly columns: readonly ['id'] };
-              uniques: readonly [{ readonly columns: readonly ['sku'] }];
+              uniques: readonly [
+                { readonly columns: readonly ['sku'] },
+                { readonly columns: readonly ['productId', 'sku'] },
+              ];
               indexes: readonly [
                 {
                   readonly name: 'product_variant_productId_idx_5858600a';
@@ -2299,6 +2313,10 @@ type ContractBase = Omit<
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/uuid@1' };
               };
+              readonly cancellationReason: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
               readonly createdAt: {
                 readonly nullable: false;
                 readonly type: {
@@ -2400,6 +2418,7 @@ type ContractBase = Omit<
               readonly namespaceId: 'public';
               readonly fields: {
                 readonly addressId: { readonly column: 'addressId' };
+                readonly cancellationReason: { readonly column: 'cancellationReason' };
                 readonly createdAt: { readonly column: 'createdAt' };
                 readonly currency: { readonly column: 'currency' };
                 readonly id: { readonly column: 'id' };

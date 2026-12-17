@@ -8,7 +8,7 @@ import { formatPhoneNumber } from "../../utils/phoneNumber/formatPhoneNumber.js"
 import {
   generateRefreshToken,
   hashToken,
-} from "../../utils/jwt/generateRefreshToken.js";
+} from "../../utils/tokens/generateRefreshToken.js";
 import { generateOTP, verifyOTP } from "../../utils/otp/otp.functions.js";
 import {
   setOTPSession,
@@ -35,6 +35,7 @@ import type {
   ForgotPasswordResetBodyInput,
 } from "./auth.schema.js";
 
+// Registration
 export async function registerRequest(input: RegisterRequestBodyInput) {
   const email = input.email.trim().toLowerCase();
   const existingUser = await db.orm.public.User.where((u) =>
@@ -119,11 +120,10 @@ export async function registerVerify(input: RegisterVerifyBodyInput) {
   };
 }
 
+// Session
 export async function login(input: LoginBodyInput) {
   const email = input.email.trim().toLowerCase();
-  const user = await db.orm.public.User.where((u) =>
-    u.email.eq(email),
-  ).first();
+  const user = await db.orm.public.User.where((u) => u.email.eq(email)).first();
   if (!user || !user.password) {
     throw new Error("Invalid email or password");
   }
@@ -245,13 +245,12 @@ export async function revokeAllUserTokens(userId: string) {
   return { message: "All sessions have been revoked" };
 }
 
+// Password Reset
 export async function forgotPasswordRequest(
   input: ForgotPasswordRequestBodyInput,
 ) {
   const email = input.email.trim().toLowerCase();
-  const user = await db.orm.public.User.where((u) =>
-    u.email.eq(email),
-  ).first();
+  const user = await db.orm.public.User.where((u) => u.email.eq(email)).first();
 
   if (!user) {
     throw new AppError("No account found with this email address", 404);
@@ -333,9 +332,7 @@ export async function forgotPasswordReset(input: ForgotPasswordResetBodyInput) {
     );
   }
 
-  const user = await db.orm.public.User.where((u) =>
-    u.email.eq(email),
-  ).first();
+  const user = await db.orm.public.User.where((u) => u.email.eq(email)).first();
 
   if (!user) {
     await deleteOtpSession(`reset-auth:${email}`);

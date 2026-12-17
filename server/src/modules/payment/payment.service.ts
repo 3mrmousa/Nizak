@@ -5,6 +5,7 @@ import type {
   WebhookPaymentBodyInput,
 } from "./payment.schema.js";
 
+// Customer - Payments
 export async function initiatePayment(input: InitiatePaymentBodyInput) {
   const order = await db.orm.public.CustomerOrder.first({ id: input.orderId });
   if (!order) {
@@ -32,6 +33,12 @@ export async function initiatePayment(input: InitiatePaymentBodyInput) {
   };
 }
 
+export async function getPaymentByOrderId(orderId: string) {
+  const payments = await db.orm.public.Payment.where((p) => p.orderId.eq(orderId)).all();
+  return { orderId, payments };
+}
+
+// Payment Webhook
 export async function handleWebhook(input: WebhookPaymentBodyInput) {
   const { provider, payload } = input;
   const transactionId = (payload["id"] || payload["transaction_id"] || payload["order_id"]) as string | undefined;
@@ -64,13 +71,8 @@ export async function handleWebhook(input: WebhookPaymentBodyInput) {
   };
 }
 
-export async function getPaymentByOrderId(orderId: string) {
-  const payments = await db.orm.public.Payment.where((p) => p.orderId.eq(orderId)).all();
-  return { orderId, payments };
-}
-
 export const paymentService = {
   initiatePayment,
-  handleWebhook,
   getPaymentByOrderId,
+  handleWebhook,
 };

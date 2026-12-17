@@ -1,12 +1,12 @@
 import type { Request } from "express";
-import type { SafeUser } from "../../middlewares/auth.middleware.js";
+import { db } from "../../prisma/db.js";
 
-export type { SafeUser };
+export type User = NonNullable<
+  Awaited<ReturnType<typeof db.orm.public.User.first>>
+>;
 
-/**
- * Request interface for routes protected by the `authenticate` middleware,
- * where `req.user` is guaranteed to be defined and sanitized.
- */
+export type SafeUser = Omit<User, "password">;
+
 export interface AuthRequest extends Request {
   user: SafeUser;
 }

@@ -25,6 +25,7 @@ import {
 
 export const authRouter = Router();
 
+// Registration
 authRouter.post(
   "/register/request",
   validate(registerRequestSchema),
@@ -35,6 +36,14 @@ authRouter.post(
   validate(registerVerifySchema),
   registerVerify,
 );
+
+// Session
+authRouter.post("/login", validate(loginSchema), login);
+authRouter.post("/refresh", validate(refreshTokenSchema), refresh);
+authRouter.post("/logout", validate(logoutSchema), logout);
+authRouter.post("/logout-all", authenticate, logoutAll);
+
+// Password Reset
 authRouter.post(
   "/forgot-password/request",
   validate(forgotPasswordRequestSchema),
@@ -50,8 +59,4 @@ authRouter.post(
   validate(forgotPasswordResetSchema),
   forgotPasswordReset,
 );
-authRouter.post("/login", validate(loginSchema), login);
-authRouter.post("/refresh", validate(refreshTokenSchema), refresh);
-authRouter.post("/logout", validate(logoutSchema), logout);
-authRouter.post("/logout-all", authenticate, logoutAll);
 

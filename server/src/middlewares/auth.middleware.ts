@@ -3,6 +3,9 @@ import jwt from "jsonwebtoken";
 import AppError from "../utils/errors/AppError.js";
 import { db } from "../prisma/db.js";
 import { asyncHandler } from "../utils/errors/asyncHandler.js";
+import type { AuthRequest, SafeUser } from "../utils/types/AuthRequest.js";
+
+export type { SafeUser, AuthRequest };
 
 export interface JWTPayload {
   userId: string;
@@ -10,32 +13,15 @@ export interface JWTPayload {
   roler?: "CUSTOMER" | "ADMIN" | string;
 }
 
-export interface SafeUser {
-  id: string;
-  userId: string;
-  name: string;
-  email: string;
-  phoneNumber: string;
-  emailVerified: boolean;
-  image: any;
-  role: "CUSTOMER" | "ADMIN";
-  status: "ACTIVE" | "SUSPENDED";
-  createdAt: string;
-  updatedAt: string;
-}
-
-declare global {
-  namespace Express {
-    interface Request {
-      user?: SafeUser;
-    }
-  }
-}
-
-const JWT_SECRET = process.env.JWT_SECRET || "default_jwt_secret_change_in_production";
+const JWT_SECRET =
+  process.env.JWT_SECRET || "default_jwt_secret_change_in_production";
 
 export const authenticate = asyncHandler(
-  async (req: Request, _res: Response, next: NextFunction): Promise<void> => {
+  async (
+    req: AuthRequest,
+    _res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
     let token = req.cookies?.access_token || req.cookies?.accessToken;
 
     if (!token && req.headers.authorization?.startsWith("Bearer ")) {
@@ -43,7 +29,10 @@ export const authenticate = asyncHandler(
     }
 
     if (!token) {
-      throw new AppError("You are not logged in! Please log in to get access.", 401);
+      throw new AppError(
+        "You are not logged in! Please log in to get access.",
+        401,
+      );
     }
 
     let decodedToken: JWTPayload;
@@ -68,10 +57,7 @@ export const authenticate = asyncHandler(
 
     const { password: _password, ...userWithoutPassword } = user;
 
-    req.user = {
-      ...userWithoutPassword,
-      userId: user.id,
-    };
+    req.user = userWithoutPassword;
 
     next();
   },
@@ -79,11 +65,12 @@ export const authenticate = asyncHandler(
 
 export function requireRole(role: "CUSTOMER" | "ADMIN") {
   return (req: Request, _res: Response, next: NextFunction): void => {
-    if (!req.user) {
+    const authReq = req as AuthRequest;
+    if (!authReq.user) {
       throw new AppError("Authentication required", 401);
     }
 
-    if (req.user.role !== role) {
+    if (authReq.user.role !== role) {
       throw new AppError("Forbidden: insufficient permissions", 403);
     }
 

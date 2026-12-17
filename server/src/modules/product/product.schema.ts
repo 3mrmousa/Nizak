@@ -1,7 +1,6 @@
 import { z } from "zod";
 
 export const variantSchema = z.object({
-  sku: z.string().min(1, "SKU is required").optional(),
   size: z.string().min(1, "Size is required"),
   color: z.string().min(1, "Color is required"),
   price: z.coerce.number().positive("Price must be positive"),
@@ -12,7 +11,6 @@ export const variantSchema = z.object({
 export const productBodySchema = z.object({
   categoryId: z.string().uuid("Invalid category ID"),
   name: z.string().min(2, "Product name is required"),
-  slug: z.string().min(2, "Slug is required"),
   description: z.string().optional(),
   status: z.enum(["DRAFT", "ACTIVE", "ARCHIVED"]).default("DRAFT"),
   variants: z
@@ -80,6 +78,12 @@ export const deleteProductSchema = z.object({
   }),
 });
 
+export const uploadProductImagesSchema = z.object({
+  params: z.object({
+    id: z.string().uuid("Invalid product ID"),
+  }),
+});
+
 export const deleteProductImageSchema = z.object({
   params: z.object({
     id: z.string().uuid("Invalid product ID"),
@@ -90,7 +94,7 @@ export const deleteProductImageSchema = z.object({
 export const productForCustomerQuerySchema = z.object({
   query: z.object({
     page: z.coerce.number().int().positive().default(1),
-    limit: z.coerce.number().int().positive().default(20),
+    limit: z.coerce.number().int().positive().max(100).default(20),
     categoryId: z.string().uuid().optional(),
     search: z.string().optional(),
   }),
@@ -99,7 +103,7 @@ export const productForCustomerQuerySchema = z.object({
 export const productForAdminQuerySchema = z.object({
   query: z.object({
     page: z.coerce.number().int().positive().default(1),
-    limit: z.coerce.number().int().positive().default(20),
+    limit: z.coerce.number().int().positive().max(100).default(20),
     categoryId: z.string().uuid().optional(),
     status: z.enum(["DRAFT", "ACTIVE", "ARCHIVED"]).optional(),
     search: z.string().optional(),
@@ -140,6 +144,9 @@ export type GetProductBySlugParamsInput = GetProductBySlugSchema["params"];
 
 export type DeleteProductSchema = z.infer<typeof deleteProductSchema>;
 export type DeleteProductParamsInput = DeleteProductSchema["params"];
+
+export type UploadProductImagesSchema = z.infer<typeof uploadProductImagesSchema>;
+export type UploadProductImagesParamsInput = UploadProductImagesSchema["params"];
 
 export type DeleteProductImageSchema = z.infer<typeof deleteProductImageSchema>;
 export type DeleteProductImageParamsInput = DeleteProductImageSchema["params"];

@@ -33,6 +33,7 @@ import {
 
 export const userRouter = Router();
 
+// Profile
 userRouter.get("/me", authenticate, getMe);
 userRouter.patch("/me", authenticate, validate(updateProfileSchema), updateMe);
 userRouter.patch(
@@ -43,6 +44,7 @@ userRouter.patch(
 );
 userRouter.delete("/me/image", authenticate, removeProfileImage);
 
+// Addresses
 userRouter.post(
   "/me/addresses",
   authenticate,
@@ -62,6 +64,7 @@ userRouter.delete(
   deleteAddress,
 );
 
+// Change Password
 userRouter.post(
   "/me/change-password/verify",
   authenticate,
@@ -75,6 +78,7 @@ userRouter.post(
   changePassword,
 );
 
+// Change Email
 userRouter.post(
   "/me/change-email/request",
   authenticate,
@@ -94,6 +98,7 @@ userRouter.post(
   verifyNewEmailOtp,
 );
 
+// Admin - Manage Users
 userRouter.get("/", authenticate, requireRole("ADMIN"), getAllUsers);
 userRouter.patch(
   "/:id/role-status",

@@ -2,7 +2,6 @@ import { z } from "zod";
 
 export const categoryBodySchema = z.object({
   name: z.string().min(2, "Name must be at least 2 characters"),
-  slug: z.string().min(2, "Slug must be at least 2 characters"),
 });
 
 export const createCategorySchema = z.object({

@@ -662,6 +662,13 @@
                   "kind": "scalar"
                 }
               },
+              "cancellationReason": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "createdAt": {
                 "nullable": false,
                 "type": {
@@ -814,6 +821,9 @@
               "fields": {
                 "addressId": {
                   "column": "addressId"
+                },
+                "cancellationReason": {
+                  "column": "cancellationReason"
                 },
                 "createdAt": {
                   "column": "createdAt"
@@ -2157,6 +2167,11 @@
                   "dataType": "pg/uuid",
                   "nullable": true
                 },
+                "cancellationReason": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
                 "createdAt": {
                   "codecId": "pg/timestamptz-string@1",
                   "dataType": "pg/timestamptz",
@@ -2738,6 +2753,12 @@
                   "columns": [
                     "sku"
                   ]
+                },
+                {
+                  "columns": [
+                    "productId",
+                    "sku"
+                  ]
                 }
               ]
             },
@@ -3075,7 +3096,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "bc7cd0d3d4e0683099a995b731ab8be7571b6a3d2ddffd01839335172c2f5261"
+    "storageHash": "5accbdd12254bd29c6d2c66f780b915852a1bb8c67cd9bbdb732c098926da4cd"
   },
   "execution": {
     "executionHash": "c937c59e6fb6f686f9206d579192469a92d331de5661c99470fe3dd10ed7763f",

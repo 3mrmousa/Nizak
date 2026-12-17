@@ -6,6 +6,9 @@ import { getSettingByKeySchema, setSettingSchema } from "./setting.schema.js";
 
 export const settingRouter = Router();
 
+// Public - Read Settings
 settingRouter.get("/", getAll);
 settingRouter.get("/:key", validate(getSettingByKeySchema), getByKey);
+
+// Admin - Manage Settings
 settingRouter.put("/", authenticate, requireRole("ADMIN"), validate(setSettingSchema), set);

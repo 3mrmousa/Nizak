@@ -1,10 +1,12 @@
 import { Router } from "express";
 import {
   getBySlug,
+  getBySlugForAdmin,
   getByIdForAdmin,
   create,
   update,
   remove,
+  uploadImages,
   deleteImage,
   addVariant,
   updateVariant,
@@ -27,6 +29,7 @@ import {
   getProductByIdSchema,
   getProductBySlugSchema,
   deleteProductSchema,
+  uploadProductImagesSchema,
   deleteProductImageSchema,
   productForCustomerQuerySchema,
   productForAdminQuerySchema,
@@ -34,11 +37,7 @@ import {
 
 export const productRouter = Router();
 
-productRouter.get(
-  "/",
-  validate(productForCustomerQuerySchema),
-  getAllForCustomer,
-);
+// Admin - Read Products
 productRouter.get(
   "/admin",
   authenticate,
@@ -46,6 +45,15 @@ productRouter.get(
   validate(productForAdminQuerySchema),
   getAllForAdmin,
 );
+
+productRouter.get(
+  "/admin/slug/:slug",
+  authenticate,
+  requireRole("ADMIN"),
+  validate(getProductBySlugSchema),
+  getBySlugForAdmin,
+);
+
 productRouter.get(
   "/admin/:id",
   authenticate,
@@ -53,7 +61,21 @@ productRouter.get(
   validate(getProductByIdSchema),
   getByIdForAdmin,
 );
-productRouter.get("/:slug", validate(getProductBySlugSchema), getBySlug);
+
+// Public - Read Products
+productRouter.get(
+  "/",
+  validate(productForCustomerQuerySchema),
+  getAllForCustomer,
+);
+
+productRouter.get(
+  "/:slug",
+  validate(getProductBySlugSchema),
+  getBySlug,
+);
+
+// Admin - Manage Products
 productRouter.post(
   "/",
   authenticate,
@@ -62,14 +84,15 @@ productRouter.post(
   validate(createProductSchema),
   create,
 );
+
 productRouter.patch(
   "/:id",
   authenticate,
   requireRole("ADMIN"),
-  upload.array("images", 10),
   validate(updateProductSchema),
   update,
 );
+
 productRouter.delete(
   "/:id",
   authenticate,
@@ -77,6 +100,17 @@ productRouter.delete(
   validate(deleteProductSchema),
   remove,
 );
+
+// Admin - Manage Product Images
+productRouter.post(
+  "/:id/images",
+  authenticate,
+  requireRole("ADMIN"),
+  upload.array("images", 10),
+  validate(uploadProductImagesSchema),
+  uploadImages,
+);
+
 productRouter.delete(
   "/:id/images/:imageId",
   authenticate,
@@ -84,6 +118,8 @@ productRouter.delete(
   validate(deleteProductImageSchema),
   deleteImage,
 );
+
+// Admin - Manage Product Variants
 productRouter.post(
   "/:id/variants",
   authenticate,
@@ -91,6 +127,7 @@ productRouter.post(
   validate(addProductVariantSchema),
   addVariant,
 );
+
 productRouter.patch(
   "/:id/variants/:variantId",
   authenticate,
@@ -98,6 +135,7 @@ productRouter.patch(
   validate(updateProductVariantSchema),
   updateVariant,
 );
+
 productRouter.delete(
   "/:id/variants/:variantId",
   authenticate,

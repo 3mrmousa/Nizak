@@ -2,6 +2,7 @@ import type { Request, Response } from "express";
 import type { AuthRequest } from "../../utils/types/AuthRequest.js";
 import { asyncHandler } from "../../utils/errors/asyncHandler.js";
 import AppError from "../../utils/errors/AppError.js";
+import { sendSuccess } from "../../utils/response/sendResponse.js";
 import * as authService from "./auth.service.js";
 import type {
   RegisterRequestBodyInput,
@@ -13,21 +14,19 @@ import type {
   ForgotPasswordVerifyBodyInput,
   ForgotPasswordResetBodyInput,
 } from "./auth.schema.js";
-import generateJWT from "../../utils/jwt/generateJWT.js";
+import generateJWT from "../../utils/tokens/generateJWT.js";
 import {
   setRefreshTokenCookie,
   clearAuthCookies,
   REFRESH_COOKIE_NAME,
-} from "../../utils/jwt/setRefreshTokenCookie.js";
+} from "../../utils/tokens/setRefreshTokenCookie.js";
 
+// Registration
 export const registerRequest = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
     const body = req.body as RegisterRequestBodyInput;
     const result = await authService.registerRequest(body);
-    res.status(200).json({
-      status: "success",
-      message: result.message,
-    });
+    sendSuccess(res, { message: result.message });
   },
 );
 
@@ -39,8 +38,8 @@ export const registerVerify = asyncHandler(
     const accessToken = generateJWT(res, result.user.id, result.user.role);
     setRefreshTokenCookie(res, result.refreshToken);
 
-    res.status(201).json({
-      status: "success",
+    sendSuccess(res, {
+      statusCode: 201,
       message: "Registration verified successfully",
       data: {
         user: result.user,
@@ -50,6 +49,7 @@ export const registerVerify = asyncHandler(
   },
 );
 
+// Session
 export const login = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
     const body = req.body as LoginBodyInput;
@@ -58,8 +58,7 @@ export const login = asyncHandler(
     const accessToken = generateJWT(res, result.user.id, result.user.role);
     setRefreshTokenCookie(res, result.refreshToken);
 
-    res.status(200).json({
-      status: "success",
+    sendSuccess(res, {
       message: "Logged in successfully",
       data: {
         user: result.user,
@@ -82,8 +81,7 @@ export const refresh = asyncHandler(
     const accessToken = generateJWT(res, result.user.id, result.user.role);
     setRefreshTokenCookie(res, result.refreshToken);
 
-    res.status(200).json({
-      status: "success",
+    sendSuccess(res, {
       message: "Token refreshed successfully",
       data: {
         accessToken,
@@ -100,10 +98,7 @@ export const logout = asyncHandler(
 
     clearAuthCookies(res);
 
-    res.status(200).json({
-      status: "success",
-      message: "Logged out successfully",
-    });
+    sendSuccess(res, { message: "Logged out successfully" });
   },
 );
 
@@ -113,21 +108,16 @@ export const logoutAll = asyncHandler(
 
     clearAuthCookies(res);
 
-    res.status(200).json({
-      status: "success",
-      message: "All sessions revoked successfully",
-    });
+    sendSuccess(res, { message: "All sessions revoked successfully" });
   },
 );
 
+// Password Reset
 export const forgotPasswordRequest = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
     const body = req.body as ForgotPasswordRequestBodyInput;
     const result = await authService.forgotPasswordRequest(body);
-    res.status(200).json({
-      status: "success",
-      message: result.message,
-    });
+    sendSuccess(res, { message: result.message });
   },
 );
 
@@ -135,10 +125,7 @@ export const forgotPasswordVerify = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
     const body = req.body as ForgotPasswordVerifyBodyInput;
     const result = await authService.forgotPasswordVerify(body);
-    res.status(200).json({
-      status: "success",
-      message: result.message,
-    });
+    sendSuccess(res, { message: result.message });
   },
 );
 
@@ -146,10 +133,7 @@ export const forgotPasswordReset = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
     const body = req.body as ForgotPasswordResetBodyInput;
     const result = await authService.forgotPasswordReset(body);
-    res.status(200).json({
-      status: "success",
-      message: result.message,
-    });
+    sendSuccess(res, { message: result.message });
   },
 );
 
