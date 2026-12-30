@@ -1,74 +1,135 @@
 import { db } from "../../prisma/db.js";
 import AppError from "../../utils/errors/AppError.js";
-import type {
-  InitiatePaymentBodyInput,
-  WebhookPaymentBodyInput,
-} from "./payment.schema.js";
+import type { InitiatePaymentBodyInput } from "./payment.schema.js";
+import Decimal from "decimal.js";
+import {
+  createStripeCheckoutSession,
+  getStripeCheckoutSession,
+} from "./providers/stripe.provider.js";
+// ========================= CUSTOMER OPERATIONS =========================
 
-// Customer - Payments
-export async function initiatePayment(input: InitiatePaymentBodyInput) {
-  const order = await db.orm.public.CustomerOrder.first({ id: input.orderId });
-  if (!order) {
+export async function initiatePayment(
+  userId: string,
+  input: InitiatePaymentBodyInput,
+) {
+  const { orderId, provider } = input;
+
+  if (provider === "CASH_ON_DELIVERY") {
+    throw new AppError("Cash On Delivery Enabled", 400);
+  }
+
+  if (provider !== "STRIPE") {
+    // temp
+    throw new AppError("Temporary Error We Need Only Stripe now", 400);
+  }
+
+  const paymentDetails = await db.transaction(async (tx) => {
+    const order = await tx.orm.public.CustomerOrder.where({
+      id: orderId,
+      userId,
+    })
+      .forNoKeyUpdate()
+      .first();
+
+    if (!order) {
+      throw new AppError("Order not found", 404);
+    }
+
+    if (order.status !== "PENDING") {
+      throw new AppError("Order is not awaiting payment", 400);
+    }
+
+    const payments = await tx.orm.public.Payment.where({ orderId }).all();
+
+    if (payments.some((p) => p.status === "SUCCEEDED")) {
+      throw new AppError("Order already paid", 400);
+    }
+
+    // temp
+    if (
+      payments.some((p) => p.status === "PENDING" && p.provider !== "STRIPE")
+    ) {
+      throw new AppError("Order has another pending payment", 400);
+    }
+
+    const amount = new Decimal(order.totalAmount).mul(100);
+    if (
+      !amount.isInteger() ||
+      !amount.gt(0) ||
+      !Number.isSafeInteger(amount.toNumber())
+    ) {
+      throw new AppError("Invalid order amount", 400);
+    }
+
+    const existingPayment = payments.find(
+      (p) => p.status === "PENDING" && p.provider === "STRIPE",
+    );
+
+    const payment =
+      existingPayment ??
+      (await tx.orm.public.Payment.create({
+        orderId: order.id,
+        amount: order.totalAmount,
+        provider,
+        status: "PENDING",
+        currency: order.currency,
+      }));
+
+    return {
+      paymentId: payment.id,
+      orderId,
+      amount: amount.toNumber(),
+      currency: order.currency.toLowerCase(),
+      transactionId: payment.transactionId,
+    };
+  });
+
+  const session = paymentDetails.transactionId
+    ? await getStripeCheckoutSession(paymentDetails.transactionId)
+    : await createStripeCheckoutSession(
+        paymentDetails.paymentId,
+        paymentDetails.orderId,
+        paymentDetails.amount,
+        paymentDetails.currency,
+      );
+
+  if (session.status !== "open" || !session.url) {
+    throw new AppError("Checkout session is not open", 409);
+  }
+
+  if (
+    session.metadata?.paymentId !== paymentDetails.paymentId ||
+    session.metadata?.orderId !== paymentDetails.orderId ||
+    session.amount_total !== paymentDetails.amount ||
+    session.currency !== paymentDetails.currency
+  ) {
+    throw new AppError("Checkout session mismatch", 409);
+  }
+  
+  return paymentDetails;
+}
+
+export async function getPaymentByOrderId(
+  orderId: string,
+  userId: string,
+  role: "CUSTOMER" | "ADMIN",
+) {
+  const order = await db.orm.public.CustomerOrder.first({ id: orderId });
+  if (!order || (role !== "ADMIN" && order.userId !== userId)) {
     throw new AppError("Order not found", 404);
   }
 
-  const payment = await db.orm.public.Payment.create({
-    orderId: input.orderId,
-    provider: input.provider,
-    status: "PENDING",
-    amount: order.totalAmount,
-    currency: order.currency,
-    transactionId: null,
-    paidAt: null,
-  });
+  const payments = await db.orm.public.Payment.where((p) =>
+    p.orderId.eq(orderId),
+  ).all();
 
-  return {
-    paymentId: payment.id,
-    orderId: payment.orderId,
-    provider: payment.provider,
-    status: payment.status,
-    amount: payment.amount,
-    currency: payment.currency,
-    clientSecret: `mock_secret_${payment.id}`,
-  };
-}
-
-export async function getPaymentByOrderId(orderId: string) {
-  const payments = await db.orm.public.Payment.where((p) => p.orderId.eq(orderId)).all();
   return { orderId, payments };
 }
 
-// Payment Webhook
-export async function handleWebhook(input: WebhookPaymentBodyInput) {
-  const { provider, payload } = input;
-  const transactionId = (payload["id"] || payload["transaction_id"] || payload["order_id"]) as string | undefined;
+// ========================= WEBHOOKS =========================
 
-  let payment = null;
-  if (transactionId) {
-    payment = await db.orm.public.Payment.where((p) => p.transactionId.eq(transactionId)).first();
-  }
-
-  const success = payload["success"] === true || payload["status"] === "succeeded";
-
-  if (payment) {
-    const newStatus = success ? "SUCCEEDED" : "FAILED";
-    await db.orm.public.Payment.where({ id: payment.id }).update({
-      status: newStatus,
-      paidAt: success ? new Date().toISOString() : null,
-    });
-
-    if (success) {
-      await db.orm.public.CustomerOrder.where({ id: payment.orderId }).update({
-        status: "CONFIRMED",
-      });
-    }
-  }
-
-  return {
-    provider,
-    processed: true,
-    status: success ? "SUCCEEDED" : "FAILED",
-  };
+export async function handleWebhook() {
+  // TODO: implement payment webhook handler
 }
 
 export const paymentService = {

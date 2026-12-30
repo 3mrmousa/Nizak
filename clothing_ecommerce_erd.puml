@@ -1,274 +1,292 @@
-@startuml ClothingStoreERD
+@startuml NizakEcommerceERD
 
-title Minimal Clothing E-Commerce ERD
+title Nizak Clothing E-Commerce — PostgreSQL Schema ERD (Prisma 8 Contract)
 
 hide methods
 skinparam linetype ortho
 skinparam shadowing false
+skinparam roundcorner 6
+skinparam packageStyle rectangle
+skinparam nodesep 45
+skinparam ranksep 55
 
-' ========================= ENUMS =========================
+' ========================= DOMAIN ENUMS =========================
+' All enums use Prisma 8 @@type("pg/text@1") and are stored as
+' PostgreSQL text columns enforced by table CHECK constraints.
 
-enum UserRole {
-    CUSTOMER
-    ADMIN
+package "Domain Enums (pg/text@1 + CHECK)" as enums_pkg {
+    enum UserRole {
+        CUSTOMER
+        ADMIN
+    }
+
+    enum UserStatus {
+        ACTIVE
+        SUSPENDED
+    }
+
+    enum ProductStatus {
+        DRAFT
+        ACTIVE
+        ARCHIVED
+    }
+
+    enum CartStatus {
+        ACTIVE
+        CONVERTED
+        ABANDONED
+    }
+
+    enum OrderStatus {
+        PENDING
+        CONFIRMED
+        PROCESSING
+        SHIPPED
+        DELIVERED
+        CANCELLED
+    }
+
+    enum PaymentStatus {
+        PENDING
+        SUCCEEDED
+        FAILED
+        REFUNDED
+    }
+
+    enum PaymentProvider {
+        PAYMOB
+        STRIPE
+        CASH_ON_DELIVERY
+        OTHER
+    }
 }
 
-enum UserStatus {
-    ACTIVE
-    SUSPENDED
+' ========================= IDENTITY & ACCESS =========================
+
+package "Identity & Access" as identity_pkg {
+    entity "user" as users {
+        * id : uuid <<PK, default: uuid()>>
+        --
+        * name : text
+        * email : text <<UNIQUE>>
+        password : text <<NULLABLE>>
+        * phoneNumber : text
+        * emailVerified : bool <<default: false>>
+        image : json <<NULLABLE>>
+        * role : text (UserRole) <<default: 'CUSTOMER'>>
+        * status : text (UserStatus) <<default: 'ACTIVE'>>
+        * createdAt : timestamptz <<default: now()>>
+        * updatedAt : timestamptz
+    }
+
+    entity "address" as addresses {
+        * id : uuid <<PK, default: uuid()>>
+        --
+        * userId : uuid <<FK, IDX>>
+        * label : text
+        * countryCode : text <<default: 'EG'>>
+        * governorate : text
+        * city : text
+        area : text <<NULLABLE>>
+        * street : text
+        building : text <<NULLABLE>>
+        floor : text <<NULLABLE>>
+        apartment : text <<NULLABLE>>
+        landmark : text <<NULLABLE>>
+        phoneNumber : text <<NULLABLE>>
+        latitude : float8 <<NULLABLE>>
+        longitude : float8 <<NULLABLE>>
+        * isDefault : bool <<default: false>>
+        * createdAt : timestamptz <<default: now()>>
+        * updatedAt : timestamptz
+    }
+
+    entity "refresh_token" as refresh_tokens {
+        * id : uuid <<PK, default: uuid()>>
+        --
+        * userId : uuid <<FK, IDX>>
+        * tokenHash : text <<UNIQUE>>
+        * expiresAt : timestamptz
+        revokedAt : timestamptz <<NULLABLE>>
+        * createdAt : timestamptz <<default: now()>>
+    }
 }
 
-enum ProductStatus {
-    DRAFT
-    ACTIVE
-    ARCHIVED
+' ========================= STORE CONFIGURATION =========================
+
+package "Store Configuration" as config_pkg {
+    entity "site_setting" as site_settings {
+        * id : uuid <<PK, default: uuid()>>
+        --
+        * key : text <<UNIQUE>>
+        * value : json
+        updatedByAdminId : uuid <<FK, IDX, NULLABLE>>
+        * updatedAt : timestamptz
+    }
 }
 
-enum CartStatus {
-    ACTIVE
-    CONVERTED
-    ABANDONED
+' ========================= CATALOG & INVENTORY =========================
+
+package "Catalog & Inventory" as catalog_pkg {
+    entity "category" as categories {
+        * id : uuid <<PK, default: uuid()>>
+        --
+        * name : text
+        * slug : text <<UNIQUE>>
+    }
+
+    entity "product" as products {
+        * id : uuid <<PK, default: uuid()>>
+        --
+        * categoryId : uuid <<FK, IDX>>
+        * name : text
+        * slug : text <<UNIQUE>>
+        description : text <<NULLABLE>>
+        * images : json[] <<CHECK: no NULL elems>>
+        * status : text (ProductStatus) <<default: 'DRAFT'>>
+        * createdAt : timestamptz <<default: now()>>
+        * updatedAt : timestamptz
+    }
+
+    entity "product_variant" as variants {
+        * id : uuid <<PK, default: uuid()>>
+        --
+        * productId : uuid <<FK, IDX, UQ(productId, sku)>>
+        * sku : text <<UNIQUE, UQ(productId, sku)>>
+        * size : text
+        * color : text
+        * price : numeric
+        * stock : int4
+    }
 }
 
-enum OrderStatus {
-    PENDING
-    CONFIRMED
-    PROCESSING
-    SHIPPED
-    DELIVERED
-    CANCELLED
+' ========================= SHOPPING CART =========================
+
+package "Shopping Cart" as cart_pkg {
+    entity "cart" as carts {
+        * id : uuid <<PK, default: uuid()>>
+        --
+        * userId : uuid <<FK, IDX>>
+        * status : text (CartStatus) <<default: 'ACTIVE'>>
+        * createdAt : timestamptz <<default: now()>>
+        * updatedAt : timestamptz
+    }
+
+    entity "cart_item" as cart_items {
+        * id : uuid <<PK, default: uuid()>>
+        --
+        * cartId : uuid <<FK, IDX, UQ(cartId, variantId)>>
+        * variantId : uuid <<FK, IDX, UQ(cartId, variantId)>>
+        * quantity : int4
+    }
 }
 
-enum PaymentStatus {
-    PENDING
-    SUCCEEDED
-    FAILED
-    REFUNDED
+' ========================= ORDERS & PAYMENTS =========================
+
+package "Orders & Payments" as orders_pkg {
+    entity "customer_order" as orders {
+        * id : uuid <<PK, default: uuid()>>
+        --
+        * userId : uuid <<FK, IDX>>
+        addressId : uuid <<FK, IDX, NULLABLE>>
+        * orderNumber : text <<UNIQUE>>
+        * status : text (OrderStatus) <<default: 'PENDING'>>
+        cancellationReason : text <<NULLABLE>>
+        * currency : text
+        * subtotal : numeric
+        * shippingFee : numeric
+        * totalAmount : numeric
+        * shippingAddress : json
+        * createdAt : timestamptz <<default: now()>>
+        * updatedAt : timestamptz
+    }
+
+    entity "order_item" as order_items {
+        * id : uuid <<PK, default: uuid()>>
+        --
+        * orderId : uuid <<FK, IDX>>
+        variantId : uuid <<FK, IDX, NULLABLE>>
+        * productName : text
+        * sku : text
+        * size : text
+        * color : text
+        * unitPrice : numeric
+        * quantity : int4
+        * lineTotal : numeric
+    }
+
+    entity "payment" as payments {
+        * id : uuid <<PK, default: uuid()>>
+        --
+        * orderId : uuid <<FK, IDX>>
+        * provider : text (PaymentProvider)
+        * status : text (PaymentStatus) <<default: 'PENDING'>>
+        * amount : numeric
+        * currency : text
+        transactionId : text <<NULLABLE>>
+        paidAt : timestamptz <<NULLABLE>>
+        * createdAt : timestamptz <<default: now()>>
+    }
 }
 
-enum PaymentProvider {
-    PAYMOB
-    STRIPE
-    CASH_ON_DELIVERY
-    OTHER
-}
+' ========================= RELATIONSHIPS =========================
 
-' ========================= USER =========================
+' Identity & Configuration
+users ||--o{ addresses : "has (ON DELETE CASCADE)"
+users ||--o{ refresh_tokens : "issues (ON DELETE CASCADE)"
+users |o--o{ site_settings : "updates (NO ACTION)"
 
-entity "user" as users {
-    * id : uuid <<PK>>
-    --
-    name : string
-    email : string <<UNIQUE>>
-    phoneNumber : string
-    emailVerified : boolean
-    image : json <<NULLABLE>>
-    password : string <<NULLABLE>>
-    role : UserRole
-    status : UserStatus
-    createdAt : timestamp
-    updatedAt : timestamp
-}
+' Catalog
+categories ||--o{ products : "contains (NO ACTION)"
+products ||--o{ variants : "has (ON DELETE CASCADE)"
 
-' ========================= ADDRESS =======================
+' Cart
+users ||--o{ carts : "owns (ON DELETE CASCADE)"
+carts ||--o{ cart_items : "contains (ON DELETE CASCADE)"
+variants ||--o{ cart_items : "selected_in (ON DELETE CASCADE)"
 
-entity "address" as addresses {
-    * id : uuid <<PK>>
-    --
-    userId : uuid <<FK>>
-    label : string
-    countryCode : string
-    governorate : string
-    city : string
-    area : string <<NULLABLE>>
-    street : string
-    building : string <<NULLABLE>>
-    floor : string <<NULLABLE>>
-    apartment : string <<NULLABLE>>
-    landmark : string <<NULLABLE>>
-    phoneNumber : string <<NULLABLE>>
-    latitude : float <<NULLABLE>>
-    longitude : float <<NULLABLE>>
-    isDefault : boolean
-    createdAt : timestamp
-    updatedAt : timestamp
-}
+' Orders & Payments
+users ||--o{ orders : "places (NO ACTION)"
+addresses |o--o{ orders : "used_in (ON DELETE SET NULL)"
+orders ||--|{ order_items : "contains (ON DELETE CASCADE)"
+variants |o--o{ order_items : "references (ON DELETE SET NULL)"
+orders ||--o{ payments : "has_attempts (NO ACTION)"
 
-' ========================= AUTH =========================
+' ========================= NOTES =========================
 
-entity "refresh_token" as refresh_tokens {
-    * id : uuid <<PK>>
-    --
-    userId : uuid <<FK>>
-    tokenHash : string <<UNIQUE>>
-    expiresAt : timestamp
-    revokedAt : timestamp <<NULLABLE>>
-    createdAt : timestamp
-}
-
-' ========================= CATEGORY ====================
-
-entity "category" as categories {
-    * id : uuid <<PK>>
-    --
-    name : string
-    slug : string <<UNIQUE>>
-}
-
-' ========================= PRODUCT ======================
-
-entity "product" as products {
-    * id : uuid <<PK>>
-    --
-    categoryId : uuid <<FK>>
-    name : string
-    slug : string <<UNIQUE>>
-    description : text <<NULLABLE>>
-    images : json[]
-    status : ProductStatus
-    createdAt : timestamp
-    updatedAt : timestamp
-}
-
-' ========================= VARIANT ======================
-
-entity "product_variant" as variants {
-    * id : uuid <<PK>>
-    --
-    productId : uuid <<FK>>
-    sku : string <<UNIQUE>>
-    size : string
-    color : string
-    price : decimal(12,2)
-    stock : integer
-}
-
-' ========================= CART =========================
-
-entity "cart" as carts {
-    * id : uuid <<PK>>
-    --
-    userId : uuid <<FK>>
-    status : CartStatus
-    createdAt : timestamp
-    updatedAt : timestamp
-}
-
-entity "cart_item" as cart_items {
-    * id : uuid <<PK>>
-    --
-    cartId : uuid <<FK>>
-    variantId : uuid <<FK>>
-    quantity : integer
-}
-
-' ========================= ORDER ========================
-
-entity "customer_order" as orders {
-    * id : uuid <<PK>>
-    --
-    userId : uuid <<FK>>
-    addressId : uuid <<FK, NULLABLE>>
-    orderNumber : string <<UNIQUE>>
-    status : OrderStatus
-    currency : char(3)
-    subtotal : decimal(12,2)
-    shippingFee : decimal(12,2)
-    totalAmount : decimal(12,2)
-    shippingAddress : jsonb
-    createdAt : timestamp
-    updatedAt : timestamp
-}
-
-entity "order_item" as order_items {
-    * id : uuid <<PK>>
-    --
-    orderId : uuid <<FK>>
-    variantId : uuid <<FK, NULLABLE>>
-    productName : string
-    sku : string
-    size : string
-    color : string
-    unitPrice : decimal(12,2)
-    quantity : integer
-    lineTotal : decimal(12,2)
-}
-
-' ========================= PAYMENT ======================
-
-entity "payment" as payments {
-    * id : uuid <<PK>>
-    --
-    orderId : uuid <<FK>>
-    provider : PaymentProvider
-    status : PaymentStatus
-    amount : decimal(12,2)
-    currency : char(3)
-    transactionId : string <<NULLABLE>>
-    paidAt : timestamp <<NULLABLE>>
-    createdAt : timestamp
-}
-
-' ========================= SITE SETTINGS ===============
-
-entity "site_setting" as site_settings {
-    * id : uuid <<PK>>
-    --
-    key : string <<UNIQUE>>
-    value : jsonb
-    updatedByAdminId : uuid <<FK, NULLABLE>>
-    updatedAt : timestamp
-}
-
-' ========================= RELATIONSHIPS =================
-
-users ||--o{ carts : owns
-users ||--o{ orders : places
-users ||--o{ refresh_tokens : has
-users ||--o{ addresses : has
-addresses |o--o{ orders : used_in
-
-categories ||--o{ products : contains
-products ||--o{ variants : has
-
-carts ||--o{ cart_items : contains
-variants ||--o{ cart_items : selected
-
-orders ||--|{ order_items : contains
-variants |o--o{ order_items : references
-
-orders ||--o{ payments : has_attempts
-
-users |o--o{ site_settings : updates
-
-' ========================= NOTES ========================
-
-note right of users
-    Authentication is handled via JWT access/refresh tokens
-    and Redis-backed OTP email verification.
-    ADMIN is a role, not a separate table.
-    Refresh tokens are stored in the refresh_token table.
+note bottom of users
+    Auth uses 30m JWT access tokens + 7d SHA-256 hashed
+    refresh tokens (with reuse detection) and Redis OTP flows.
+    ADMIN is a UserRole value, not a separate table.
 end note
 
 note bottom of variants
-    Every size/color combination has
-    its own SKU, price and stock.
+    Constraints:
+    - UNIQUE(sku)
+    - UNIQUE(productId, sku) [contract / db update]
+    Checkout locks variant rows via FOR NO KEY UPDATE
+    in deterministic variantId order to prevent overselling.
+end note
 
-    Enforce SKU uniqueness in the database.
+note bottom of cart_items
+    UNIQUE(cartId, variantId) prevents duplicate
+    variant rows inside the same cart.
 end note
 
 note bottom of orders
-    shippingAddress is a checkout snapshot.
-
-    Order items preserve product details
-    and prices even if the product changes.
+    - shippingAddress is an immutable JSON checkout snapshot.
+    - order_item preserves productName, sku, size, color,
+      and numeric pricing even if the variant changes or is deleted.
+    - cancellationReason was added to contract.prisma (applied
+      via prisma db update; not yet in a formal migration folder).
 end note
 
 note bottom of payments
-    Verify payment-provider webhooks.
-
-    CASH_ON_DELIVERY remains PENDING
-    until payment is collected.
+    - Multiple payment attempts may exist per order.
+    - CASH_ON_DELIVERY starts PENDING and is marked
+      SUCCEEDED when admin sets order status to DELIVERED.
+    - STRIPE Checkout creation/retrieval is implemented;
+      transactionId persistence & webhook fulfillment are WIP.
 end note
 
 @enduml

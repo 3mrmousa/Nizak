@@ -1,4 +1,4 @@
-import redis from "../../config/redis.config";
+import redis from "../../config/redis.config.js";
 
 export const setOTPSession = async (key: string, data: object, ttl: number) => {
   await redis.set(`otp:${key}`, JSON.stringify(data), "EX", ttl);

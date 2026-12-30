@@ -1,50 +1,67 @@
-# 🛍️ Nizak — Modern E-Commerce Platform
+# 🛍️ Nizak — Clothing E-Commerce Backend
 
-A production-grade, full-stack clothing e-commerce platform architected for high performance, type safety, and scalability. Built with **TypeScript**, **Express 5**, **Prisma 8 (Contract-Based PostgreSQL ORM)**, and **Redis**.
+A TypeScript clothing e-commerce backend built with **Express 5**, **PostgreSQL**, **Prisma 8** (`@prisma/orm-postgres`), **Redis**, **Zod 4**, and **Stripe**.
 
----
+Nizak is designed to solve the core reliability problems of online apparel stores — variant-level inventory (size/color SKUs), race conditions during concurrent checkouts, immutable historical order records, and safe payment-attempt handling — using contract-driven database modeling, explicit row-level locking, and exact decimal arithmetic.
 
-## 🌟 Key Highlights
-
-- **Bleeding-Edge Tech Stack**: Built with Express 5 and the next-generation **Prisma 8** (`@prisma/orm-postgres`) with contract-driven database modeling.
-- **Strict End-to-End Type Safety**: Shared contracts and Zod schemas powering validation across controllers, services, and API responses.
-- **Robust Authentication & Security**: JWT access/refresh token rotation, Redis-backed OTP email verification, rate limiting, Helmet HTTP headers, and role-based access control (`CUSTOMER`, `ADMIN`).
-- **Comprehensive Address Management**: Address book with automatic default address promotion, dynamic switching, and deletion failovers.
-- **Product & Inventory Engine**: Category taxonomy and product variants (size, color, stock tracking, and SKU management).
-- **Cart & Order Lifecycle**: Persistent cart system, stock decrement checks, order state machine, and multi-provider payment integration (Stripe, Paymob, Cash on Delivery).
-- **Media Pipeline**: Cloudinary streaming upload service for optimized profile pictures and product imagery.
+> **Repository Status:** The backend API (`server/`) is actively developed and functional across authentication, user profiles & address books, catalog/variants, media uploads, cart, transactional order lifecycle, and site settings. Stripe Checkout integration is currently **in progress** (see [Implementation Status & Roadmap](#-implementation-status--roadmap)). The `client/` and `admin/` directories are reserved placeholders for upcoming frontend apps.
 
 ---
 
-## 🏗️ Architecture & Monorepo Structure
+## 🌟 Core Engineering Highlights
 
-```
+- **Overselling & Deadlock Prevention:** Cart mutations lock the active cart row, and checkout locks `ProductVariant` rows in deterministic `variantId` order (`SELECT ... FOR NO KEY UPDATE`) inside a single PostgreSQL transaction so concurrent buyers cannot oversell limited stock or deadlock each other.
+- **Immutable Order Snapshots:** Checkout freezes product names, SKUs, sizes, colors, unit prices, and the full shipping address JSON onto `customer_order` and `order_item`, keeping historical invoices accurate even if products, prices, or saved addresses later change or are deleted.
+- **Exact Monetary Arithmetic:** Pricing, cart totals, order subtotals, shipping fees, and payment minor-unit conversions (`amount * 100`) are computed with `decimal.js` and validated as safe integers rather than relying on native IEEE-754 floating-point math.
+- **Order Locking, Payment Reuse & Stripe Idempotency:** Payment initiation locks the target `CustomerOrder` row (`forNoKeyUpdate()`), rejects duplicate or already-paid orders, reuses an existing `PENDING` Stripe payment row under concurrent requests, and creates Stripe Checkout Sessions with a deterministic `idempotencyKey` (`nizak-checkout-${paymentId}`).
+- **Contract-Driven PostgreSQL ORM (Prisma 8):** Data models live in [`server/src/prisma/contract.prisma`](server/src/prisma/contract.prisma) and emit typed runtime artifacts (`contract.json`, `contract.d.ts`).
+- **Session & OTP Security:** Short-lived JWT access tokens (30 min, cookie + Bearer) paired with SHA-256 hashed, rotatable 7-day refresh tokens in PostgreSQL (with token-reuse detection that revokes all user sessions) and Redis-backed OTP flows for registration, password reset, and dual-OTP email changes.
+- **Isolated Integration Testing:** Vitest + Supertest integration tests enforce a strict test-database guard (`localhost:5544/nizak_test`) in both test setup and transactional database cleanup, including concurrent payment initiation tests.
+
+---
+
+## 🏗️ Repository Architecture
+
+```text
 Nizak/
-├── client/                     # Customer-facing storefront (Frontend)
-├── admin/                      # Administration dashboard (Frontend)
-├── helpers/                    # Documentation & development guides
-│   └── FILE_HANDLING_GUIDE.md  # Best practices for Cloudinary file uploads
-├── clothing_ecommerce_erd.puml # PlantUML database Entity-Relationship diagram
-├── AGENTS.md                   # AI & developer guidelines for backend architecture
-└── server/                     # Backend API service
+├── README.md                           # Project documentation (this file)
+├── AGENTS.md                           # Backend architecture & development guidelines
+├── clothing_ecommerce_erd.puml         # PlantUML Entity-Relationship Diagram (PostgreSQL schema)
+├── client/                             # Reserved for customer storefront (currently empty)
+├── admin/                              # Reserved for admin dashboard (currently empty)
+└── server/                             # Express 5 + TypeScript backend API
+    ├── migrations/                     # Prisma 8 migration packages, refs, and contract snapshots
     ├── src/
-    │   ├── config/             # Redis and Cloudinary clients
-    │   ├── middlewares/        # Auth, role check, validation, multer, error handlers
-    │   ├── modules/            # Domain-driven feature modules
-    │   │   ├── auth/           # Login, registration, password reset, refresh tokens
-    │   │   ├── user/           # Profiles, address book, security settings
-    │   │   ├── product/        # Catalog, variants, search & filtering
-    │   │   ├── category/       # Category hierarchy
-    │   │   ├── cart/           # User cart and cart items
-    │   │   ├── order/          # Checkout, order items snapshot, tracking
-    │   │   ├── payment/        # Payment records and gateway transactions
-    │   │   └── setting/        # Site configuration & admin key-value store
-    │   ├── prisma/             # Contract schema, emitted types, and DB client
-    │   │   ├── contract.prisma # Prisma 8 contract model definition
-    │   │   ├── contract.d.ts   # Generated TypeScript types
-    │   │   ├── contract.json   # Emitted contract metadata
-    │   │   └── db.ts           # Postgres ORM runtime instance
-    │   └── utils/              # Errors, JWT, mailers, OTP, password hashing
+    │   ├── index.ts                    # Express app setup (Helmet, CORS, JSON, cookies, /api, /health)
+    │   ├── config/                     # Redis, Cloudinary, and Stripe client initialization
+    │   ├── middlewares/                # JWT auth, RBAC, Zod validation, Multer upload, error handler
+    │   ├── modules/
+    │   │   ├── index.ts                # Mounts all 8 domain routers under /api
+    │   │   ├── auth/                   # OTP registration, login, refresh rotation, logout, password reset
+    │   │   ├── user/                   # Profile, Cloudinary avatar, address book, password/email changes, admin user management
+    │   │   ├── category/               # Category CRUD with auto-generated unique slugs
+    │   │   ├── product/                # Catalog, DRAFT/ACTIVE/ARCHIVED lifecycle, multi-image gallery, variants & SKU generation
+    │   │   ├── cart/                   # Active cart management with transactional stock checks
+    │   │   ├── order/                  # Transactional checkout, cancellation & restock, admin fulfillment & COD collection
+    │   │   ├── payment/                # Payment attempts & Stripe Checkout provider (in progress)
+    │   │   └── setting/                # Public/admin key-value JSON site settings
+    │   ├── prisma/
+    │   │   ├── contract.prisma         # Source of truth for tables, enums, indexes, and constraints
+    │   │   ├── contract.d.ts           # Emitted TypeScript contract types
+    │   │   ├── contract.json           # Emitted runtime contract metadata
+    │   │   └── db.ts                   # Prisma 8 Postgres ORM runtime instance
+    │   └── utils/                      # AppError, asyncHandler, response envelope, JWT/refresh tokens, OTP, Redis, Nodemailer, Cloudinary, SKU/slug/order helpers
+    ├── tests/
+    │   ├── setup.ts                    # Loads .env.test and enforces isolated test DB URL guard
+    │   ├── helpers/
+    │   │   ├── fixtures.ts             # Reusable DB fixture builders
+    │   │   └── reset-db.ts             # Safe transactional cleanup in reverse FK order
+    │   ├── health.test.ts              # HTTP smoke test (GET /health)
+    │   └── payment.test.ts             # Service-level e-commerce & concurrency integration tests
+    ├── prisma.config.ts                # Prisma 8 CLI configuration
+    ├── vitest.config.ts                # Vitest test runner configuration
+    ├── tsconfig.json                   # Strict TypeScript compiler configuration
+    ├── .env.example                    # Environment variable template
     └── package.json
 ```
 
@@ -52,228 +69,306 @@ Nizak/
 
 ## 🧰 Tech Stack
 
-| Domain | Technology |
-|---|---|
-| **Runtime & Language** | [Node.js](https://nodejs.org/) (ES Modules), [TypeScript 7](https://www.typescriptlang.org/) |
-| **Web Framework** | [Express 5](https://expressjs.com/) |
-| **Database & ORM** | [PostgreSQL](https://www.postgresql.org/), [Prisma 8](https://www.prisma.io/) (`@prisma/orm-postgres`) |
-| **Caching & In-Memory Store** | [Redis](https://redis.io/) (`ioredis`) for OTP sessions & token caching |
-| **Validation** | [Zod 4](https://zod.dev/) |
-| **File Storage** | [Cloudinary](https://cloudinary.com/) (direct stream via `streamifier` & `multer`) |
-| **Email Service** | [Nodemailer](https://nodemailer.com/) |
-| **Security & Auth** | `jsonwebtoken`, `bcryptjs`, `helmet`, `cors`, `cookie-parser`, `express-rate-limit` |
+| Domain | Technology | Usage in Nizak |
+|---|---|---|
+| **Runtime & Language** | Node.js (ESM), TypeScript 7 | Strict TypeScript (`strict`, `noUncheckedIndexedAccess`, `verbatimModuleSyntax`) |
+| **HTTP Framework** | Express 5 (`express`) | Modular domain routers, centralized `errorHandler`, `sendSuccess` envelope |
+| **Database & ORM** | PostgreSQL, Prisma 8 (`@prisma/orm-postgres`) | Contract-first schema, typed ORM client, interactive transactions, `forNoKeyUpdate()` locking |
+| **Decimal Math** | `decimal.js` | Exact currency totals and minor-unit conversions |
+| **Cache / Ephemeral State** | Redis (`ioredis`) | TTL-scoped OTP sessions for registration, password reset, and email/password change flows |
+| **Validation** | Zod 4 (`zod`) | Request `body`, `params`, and `query` validation middleware (`validate.middleware.ts`) |
+| **Payments** | Stripe (`stripe`) | Checkout Session creation/retrieval with idempotency keys *(webhook & persistence WIP)* |
+| **Media Pipeline** | Cloudinary (`cloudinary`), Multer (`multer`), `streamifier` | In-memory buffer uploads (max 10 MB; JPEG/PNG/WebP), orphan cleanup on DB failure |
+| **Email** | Nodemailer (`nodemailer`) | Gmail transport for OTP codes, welcome emails, and password/email change alerts |
+| **Security & Auth** | `jsonwebtoken`, `bcryptjs`, `helmet`, `cors`, `cookie-parser` | Access/refresh JWT cookies, password hashing, HTTP headers, allowlist CORS |
+| **Testing** | Vitest 5 (`vitest`), Supertest (`supertest`) | HTTP smoke tests and PostgreSQL-backed transactional/concurrency integration tests |
 
 ---
 
-## 🗄️ Database Schema & Entities
+## 🔄 Core Business Workflows & Architecture Decisions
 
-The platform uses a relational PostgreSQL schema defined in [`server/src/prisma/contract.prisma`](server/src/prisma/contract.prisma).
+### 1. Authentication & Authorization (`auth`, `user`)
+- **Two-Step OTP Registration:** `POST /api/auth/register/request` hashes the password, stores pending signup data + hashed OTP in Redis (10-minute TTL), and emails the OTP. `POST /api/auth/register/verify` verifies the OTP, creates the `User`, issues a 30-minute JWT `access_token` cookie (also returned as `accessToken` in JSON), and stores a SHA-256 hashed 7-day `RefreshToken` in PostgreSQL (`refreshToken` HttpOnly cookie).
+- **Refresh Token Rotation & Reuse Detection:** `POST /api/auth/refresh` revokes the presented token and issues a new pair. Presenting an already-revoked refresh token revokes **all** refresh tokens for that user.
+- **Role-Based Access Control:** `authenticate` verifies the JWT (from `access_token` cookie or `Authorization: Bearer` header), loads the user from PostgreSQL, and blocks `SUSPENDED` accounts. `requireRole("ADMIN")` restricts administrative routes.
+- **Address Book:** `user.service.ts` automatically sets a user's first address as `isDefault: true`, unsets previous defaults when switching, and promotes another address if the default is deleted.
 
-For a visual representation of all tables and relationships, inspect [`clothing_ecommerce_erd.puml`](clothing_ecommerce_erd.puml).
+### 2. Catalog, Variants & Media (`category`, `product`)
+- Categories and products automatically generate unique URL slugs (`generateSlug`, `generateUniqueProductSlug`).
+- Products support `DRAFT`, `ACTIVE`, and `ARCHIVED` statuses. Public storefront endpoints (`GET /api/products`, `GET /api/products/:slug`) strictly return `ACTIVE` products, while `/api/products/admin*` exposes all statuses.
+- Pricing, SKU (auto-generated via `generateSku`), size, color, and stock live on `ProductVariant`.
+- Product creation wraps product + initial variant inserts in `db.transaction` and deletes uploaded Cloudinary assets if the database write fails. Each product supports up to 10 images.
 
-### Core Entities
+### 3. Cart & Transactional Checkout (`cart`, `order`)
+- **Cart (`cart.service.ts`):** Adding or decreasing items locks the user's `ACTIVE` cart (`forNoKeyUpdate()`) inside a transaction and checks that the product is `ACTIVE` and stock is sufficient, without deducting stock prematurely.
+- **Checkout (`order.service.ts`):**
+  1. Validates the customer's saved `addressId` and captures an immutable `shippingAddress` JSON snapshot.
+  2. Runs inside `db.transaction`, locking the `ACTIVE` cart and sorting `cartItems` by `variantId` before locking each `ProductVariant` (`forNoKeyUpdate()`) to avoid deadlocks.
+  3. Re-validates product `ACTIVE` status and variant stock, computes `subtotal`, `shippingFee` (`50.00 EGP` default), and `totalAmount` with `decimal.js`, creates `CustomerOrder` (`PENDING`) + `OrderItem` snapshots, decrements variant stock, and marks the cart `CONVERTED`.
+  4. If `paymentProvider === "CASH_ON_DELIVERY"`, creates a `PENDING` `Payment` row inside the same transaction.
+- **Cancellation & Fulfillment:**
+  - Customers can self-cancel `PENDING` orders (and `CONFIRMED` COD orders, but not paid online orders) via `PATCH /api/orders/:id/cancel` with a required `cancellationReason`.
+  - Both customer cancellation and admin cancellation (`PATCH /api/orders/:id/status` with `CANCELLED`) lock the order, restore variant stock in deterministic `variantId` order, and mark `PENDING` payments as `FAILED`.
+  - Marking an order `DELIVERED` automatically marks any `PENDING` `CASH_ON_DELIVERY` payment as `SUCCEEDED` with `paidAt`.
 
-- **`User`**: Core account entity with profile information, role (`CUSTOMER` / `ADMIN`), status (`ACTIVE` / `SUSPENDED`), and JSON avatar metadata (`secure_url`, `public_id`).
-- **`Address`**: Delivery addresses with coordinate support and single-active `isDefault` enforcement per user.
-- **`RefreshToken`**: Secure hashed refresh tokens with expiration tracking.
-- **`Category`**: Catalog grouping with unique slugs.
-- **`Product` & `ProductVariant`**: Products linked to categories with multi-image Cloudinary gallery array (`images: Json[]`); variants define SKU (with auto-generation), size, color, numeric price, and real-time stock levels.
-- **`Cart` & `CartItem`**: Persistent customer carts (`ACTIVE`, `CONVERTED`, `ABANDONED`).
-- **`CustomerOrder` & `OrderItem`**: Immutable orders snapshotting historical shipping addresses and item pricing at purchase time.
-- **`Payment`**: Payment audit records with gateway transaction IDs and provider statuses.
-- **`SiteSetting`**: Key-value JSON store for storewide configurations.
+### 4. Payments (`payment`) — Work in Progress
+- **What is implemented (`payment.service.ts`, `providers/stripe.provider.ts`):**
+  - `POST /api/payments/initiate` locks the `CustomerOrder` (`forNoKeyUpdate()`), verifies ownership, `PENDING` status, no prior `SUCCEEDED` payment, and no conflicting pending provider; validates the minor-unit amount via `decimal.js`; and either creates or reuses a `PENDING` `STRIPE` payment record.
+  - Calls `createStripeCheckoutSession` (with `idempotencyKey: nizak-checkout-${paymentId}`) when `payment.transactionId` is null, or `getStripeCheckoutSession` when resuming an existing session.
+  - Validates that the Stripe session is `open` with a non-null `url`, and verifies `metadata.paymentId`, `metadata.orderId`, `amount_total`, and `currency` (raising `409 Conflict` on mismatch).
+  - `GET /api/payments/order/:orderId` returns payment attempts for the order owner or an `ADMIN`.
+- **What is still unfinished:**
+  - Persisting the newly created Stripe `session.id` back into `Payment.transactionId` and returning the checkout URL (`session.url`) in the `initiatePayment` response.
+  - Implementing `POST /api/payments/webhook` (raw-body middleware, Stripe signature verification, and transactional `Payment: SUCCEEDED`/`FAILED`/`REFUNDED` + `CustomerOrder: CONFIRMED` fulfillment).
+  - Making Stripe `success_url` and `cancel_url` configurable via environment variables (currently hardcoded to `http://localhost:5000/success` and `http://localhost:5000/cancel`).
+  - Updating provider tests so Stripe Checkout Session creation/retrieval, persistence, and webhooks are fully covered without relying on live network calls.
+  - **Paymob** is present in the `PaymentProvider` database enum for future use, but is **not implemented**.
+
+---
+
+## 🗄️ Database Schema & ERD
+
+The PostgreSQL schema is defined in [`server/src/prisma/contract.prisma`](server/src/prisma/contract.prisma) and visualized in [`clothing_ecommerce_erd.puml`](clothing_ecommerce_erd.puml).
+
+### Entities Overview (12 Tables)
+
+| Domain | Tables | Key Constraints & Relations |
+|---|---|---|
+| **Identity & Access** | `user`, `address`, `refresh_token` | `user.email` unique; `refresh_token.tokenHash` unique; `address` & `refresh_token` cascade on user delete |
+| **Catalog** | `category`, `product`, `product_variant` | `category.slug`, `product.slug`, `product_variant.sku`, and `(productId, sku)` unique; variants cascade on product delete |
+| **Shopping Cart** | `cart`, `cart_item` | `UNIQUE(cartId, variantId)` prevents duplicate variant lines per cart; cascades on cart/variant delete |
+| **Orders** | `customer_order`, `order_item` | `customer_order.orderNumber` unique; `addressId` & `order_item.variantId` use `ON DELETE SET NULL` to preserve order history |
+| **Payments** | `payment` | `1 : N` payment attempts per order; `provider` & `status` validated by PostgreSQL `CHECK` constraints |
+| **Configuration** | `site_setting` | `site_setting.key` unique; optional `updatedByAdminId` FK to `user` |
+
+All 7 enums (`UserRole`, `UserStatus`, `ProductStatus`, `CartStatus`, `OrderStatus`, `PaymentStatus`, `PaymentProvider`) use Prisma 8 `@@type("pg/text@1")` and are enforced in PostgreSQL via `CHECK` constraints.
 
 ---
 
 ## 🚀 Getting Started
 
 ### 1. Prerequisites
-
-Ensure you have the following installed locally or accessible via cloud:
 - **Node.js** >= 20.x
 - **PostgreSQL** >= 15.x
 - **Redis** >= 6.x
-- A free **Cloudinary** account (for media storage)
-
----
+- **Cloudinary** account (for profile and product image uploads)
+- **Stripe** test account (for Stripe Checkout Session creation)
 
 ### 2. Installation
-
-Clone the repository and install server dependencies:
-
 ```bash
-git clone https://github.com/your-username/Nizak.git
+git clone <repository-url>
 cd Nizak/server
 npm install
 ```
 
----
-
 ### 3. Environment Configuration
-
-Copy the example environment file inside `server/`:
-
-```bash
-cp .env.example .env
-```
-
-Configure your environment variables in `.env`:
+Copy [`server/.env.example`](server/.env.example) to `server/.env` and replace all placeholder values:
 
 ```env
+# Server
 PORT=5000
 NODE_ENV=development
 
-# Database (PostgreSQL)
-DATABASE_URL=postgresql://postgres:password@localhost:5432/Nizak?schema=public
-
-# In-Memory Cache (Redis)
+# Database & Cache
+DATABASE_URL=postgresql://user:password@localhost:5432/Nizak?schema=public
 REDIS_URL=redis://localhost:6379
 
 # Authentication
-JWT_SECRET=your_super_secret_jwt_key_here
+JWT_SECRET=your_jwt_secret_key
 
-# Frontend URLs (for CORS)
+# Frontend URLs (CORS allowlist)
 CLIENT_URL=http://localhost:3000
 ADMIN_URL=http://localhost:3001
 
-# Cloudinary Configuration
-CLOUDINARY_CLOUD_NAME=your_cloud_name
-CLOUDINARY_API_KEY=your_api_key
-CLOUDINARY_API_SECRET=your_api_secret
+# Email (Gmail via Nodemailer)
+EMAIL_USER=your_gmail@gmail.com
+EMAIL_PASS=your_gmail_app_password
 
-# SMTP Email (Nodemailer)
-SMTP_HOST=smtp.gmail.com
-SMTP_PORT=587
-SMTP_USER=your_email@gmail.com
-SMTP_PASS=your_app_specific_password
+# Cloudinary (Image Uploads)
+CLOUDINARY_CLOUD_NAME=your_cloudinary_cloud_name
+CLOUDINARY_API_KEY=your_cloudinary_api_key
+CLOUDINARY_API_SECRET=your_cloudinary_api_secret
+
+# Stripe (Payments)
+STRIPE_SECRET_KEY=sk_test_your_stripe_secret_key
 ```
 
----
+> **Note:** `server/.env.example` also lists `PAYMOB_*` placeholders for future Paymob work, though Paymob is not currently implemented in `server/src/`.
 
-### 4. Prisma 8 Database Contract Workflow
+For running Vitest integration tests, create `server/.env.test` pointing to a dedicated local test database (enforced by [`server/tests/setup.ts`](server/tests/setup.ts)):
 
-Nizak uses **Prisma 8**'s contract toolchain (`@prisma/orm-postgres`). Whenever models change in `contract.prisma`, generate the contracts:
+```env
+TEST_DATABASE_URL=postgresql://user:password@localhost:5544/nizak_test?schema=public
+```
 
+### 4. Database Setup (Prisma 8)
+Emit the contract artifacts whenever [`server/src/prisma/contract.prisma`](server/src/prisma/contract.prisma) changes:
 ```bash
 npm run contract:emit
 ```
 
-This compiles [`contract.prisma`](server/src/prisma/contract.prisma) into [`contract.json`](server/src/prisma/contract.json) and type definitions in [`contract.d.ts`](server/src/prisma/contract.d.ts).
-
----
-
-### 5. Running the Application
-
-#### Development Mode (with hot-reload):
+Preview and apply schema changes to your local development database:
 ```bash
-npm run dev
+npx prisma db update --dry-run
+npx prisma db update
 ```
 
-The server will start at `http://localhost:5000`.
+To push the schema to the isolated test database (`localhost:5544/nizak_test`), run `npx prisma db update` with `DATABASE_URL` set to your `TEST_DATABASE_URL`.
 
-#### Health Check:
+### 5. Executable Commands (Run inside `server/`)
+
+| Command | Purpose |
+|---|---|
+| `npm run dev` | Start development server with hot reload (`tsx watch src/index.ts`) |
+| `npm run build` | Compile TypeScript (`tsc`) to `dist/` |
+| `npx tsc --noEmit` | Type-check without emitting build output |
+| `npm start` | Run compiled production build (`node dist/index.js`) |
+| `npm run contract:emit` | Compile `contract.prisma` → `contract.json` + `contract.d.ts` |
+| `npm test` | Run Vitest suite once (`vitest run`) |
+| `npm run test:watch` | Run Vitest in watch mode (`vitest`) |
+
+Health check once running (`http://localhost:5000`):
 ```bash
 curl http://localhost:5000/health
-# Response: { "status": "ok", "message": "Server is running smoothly" }
-```
-
-#### Production Build:
-```bash
-npm run build
-npm start
+# { "status": "ok", "message": "Server is running smoothly" }
 ```
 
 ---
 
-## 📡 API Endpoints Overview
+## 📡 API Endpoints Reference
 
-All routes are mounted under the `/api` prefix.
+All API routes are mounted under `/api`. Authenticated routes accept either the `access_token` HttpOnly cookie or an `Authorization: Bearer <token>` header.
 
 ### 🔐 Authentication (`/api/auth`)
 | Method | Endpoint | Description | Access |
 |---|---|---|---|
-| `POST` | `/api/auth/register` | Register new customer account | Public |
-| `POST` | `/api/auth/login` | Authenticate and obtain JWT cookies/tokens | Public |
-| `POST` | `/api/auth/refresh` | Rotate access token via refresh token | Public |
-| `POST` | `/api/auth/logout` | Revoke token and clear cookies | Authenticated |
-| `POST` | `/api/auth/forgot-password` | Request password reset code via email | Public |
-| `POST` | `/api/auth/reset-password` | Reset password using verified OTP | Public |
+| `POST` | `/api/auth/register/request` | Validate signup payload, store pending session in Redis, send email OTP | Public |
+| `POST` | `/api/auth/register/verify` | Verify OTP, create user, issue access & refresh tokens | Public |
+| `POST` | `/api/auth/login` | Authenticate with email/password and issue access & refresh tokens | Public |
+| `POST` | `/api/auth/refresh` | Rotate refresh token (cookie or body) and issue new access token | Public |
+| `POST` | `/api/auth/logout` | Revoke refresh token (cookie or body) and clear auth cookies | Public |
+| `POST` | `/api/auth/logout-all` | Revoke all refresh tokens for the authenticated user | Authenticated |
+| `POST` | `/api/auth/forgot-password/request` | Send password-reset OTP to registered email (Redis TTL) | Public |
+| `POST` | `/api/auth/forgot-password/verify` | Verify password-reset OTP and create reset-auth session | Public |
+| `POST` | `/api/auth/forgot-password/reset` | Set new password, revoke all active refresh tokens, send alert email | Public |
 
-### 👤 User & Address Book (`/api/users`)
+### 👤 Users & Addresses (`/api/users`)
 | Method | Endpoint | Description | Access |
 |---|---|---|---|
-| `GET` | `/api/users/me` | Fetch authenticated user profile | Authenticated |
-| `PATCH` | `/api/users/me` | Update personal profile details | Authenticated |
-| `PATCH` | `/api/users/me/image` | Upload and replace profile avatar | Authenticated |
-| `DELETE`| `/api/users/me/image` | Remove profile avatar from Cloudinary & DB | Authenticated |
-| `POST` | `/api/users/me/addresses` | Add a new address (auto-default logic) | Authenticated |
-| `PATCH` | `/api/users/me/addresses/:addressId` | Update address details / default status | Authenticated |
-| `DELETE`| `/api/users/me/addresses/:addressId` | Delete address (promotes next default if active) | Authenticated |
-| `POST` | `/api/users/me/change-password` | Update account password | Authenticated |
-| `POST` | `/api/users/me/change-email/request`| Initiate email change dual-OTP process | Authenticated |
+| `GET` | `/api/users/me` | Get authenticated user profile & addresses | Authenticated |
+| `PATCH` | `/api/users/me` | Update profile name / phone number | Authenticated |
+| `PATCH` | `/api/users/me/image` | Upload/replace profile avatar (`multipart/form-data`, field `image`) | Authenticated |
+| `DELETE` | `/api/users/me/image` | Delete profile avatar from Cloudinary & DB | Authenticated |
+| `POST` | `/api/users/me/addresses` | Add address (auto-default for first address) | Authenticated |
+| `PATCH` | `/api/users/me/addresses/:addressId` | Update address fields or default flag | Authenticated |
+| `DELETE` | `/api/users/me/addresses/:addressId` | Delete address (promotes another address if default) | Authenticated |
+| `POST` | `/api/users/me/change-password/verify` | Verify current password before password change | Authenticated |
+| `POST` | `/api/users/me/change-password` | Update password and revoke existing sessions | Authenticated |
+| `POST` | `/api/users/me/change-email/request` | Start dual-OTP email change flow | Authenticated |
+| `POST` | `/api/users/me/change-email/verify-current` | Verify OTP sent to current email | Authenticated |
+| `POST` | `/api/users/me/change-email/verify-new` | Verify OTP sent to new email and commit email change | Authenticated |
 | `GET` | `/api/users` | List all users | Admin |
-| `PATCH` | `/api/users/:id/role-status` | Update user role or status (Active/Suspended) | Admin |
-
-### 👕 Products & Catalog (`/api/products`)
-| Method | Endpoint | Description | Access |
-|---|---|---|---|
-| `GET` | `/api/products` | Query active products with pagination, category filter & search | Public |
-| `GET` | `/api/products/admin` | Query all products with status filter, pagination & search | Admin |
-| `GET` | `/api/products/admin/:id` | Fetch full single product details by ID | Admin |
-| `GET` | `/api/products/:slug` | Fetch single product by slug with category and variants | Public |
-| `POST` | `/api/products` | Create product with images (up to 10) and initial variants | Admin |
-| `PATCH` | `/api/products/:id` | Update product details and optionally append images | Admin |
-| `DELETE`| `/api/products/:id` | Remove product and all Cloudinary assets | Admin |
-| `DELETE`| `/api/products/:id/images/:imageId` | Remove single image from Cloudinary & product | Admin |
-| `POST` | `/api/products/:id/variants` | Add new variant to existing product (auto/custom SKU) | Admin |
-| `PATCH` | `/api/products/:id/variants/:variantId` | Update specific variant (price, stock, size, color, SKU) | Admin |
-| `DELETE`| `/api/products/:id/variants/:variantId` | Remove specific variant | Admin |
+| `PATCH` | `/api/users/:id/role-status` | Update user `role` or `status` (`ACTIVE` / `SUSPENDED`) | Admin |
 
 ### 🏷️ Categories (`/api/categories`)
 | Method | Endpoint | Description | Access |
 |---|---|---|---|
-| `GET` | `/api/categories` | Query all categories with pagination & search | Public |
+| `GET` | `/api/categories` | List categories (`page`, `limit`) | Public |
 | `GET` | `/api/categories/:slug` | Fetch single category by slug | Public |
-| `POST` | `/api/categories` | Create new category | Admin |
-| `PATCH` | `/api/categories/:id` | Update category name / slug | Admin |
-| `DELETE`| `/api/categories/:id` | Remove category | Admin |
+| `POST` | `/api/categories` | Create category (auto-generates unique slug) | Admin |
+| `PATCH` | `/api/categories/:id` | Update category name & regenerated slug | Admin |
+| `DELETE` | `/api/categories/:id` | Delete category | Admin |
+
+### 👕 Products & Variants (`/api/products`)
+| Method | Endpoint | Description | Access |
+|---|---|---|---|
+| `GET` | `/api/products` | List `ACTIVE` products (`page`, `limit`, `categoryId`, `search`) with variants | Public |
+| `GET` | `/api/products/:slug` | Fetch single `ACTIVE` product by slug with category & variants | Public |
+| `GET` | `/api/products/admin` | List all products (`page`, `limit`, `categoryId`, `status`, `search`) | Admin |
+| `GET` | `/api/products/admin/slug/:slug` | Fetch any product by slug regardless of status | Admin |
+| `GET` | `/api/products/admin/:id` | Fetch any product by UUID with category & variants | Admin |
+| `POST` | `/api/products` | Create product with up to 10 images (`images`) and initial variants | Admin |
+| `PATCH` | `/api/products/:id` | Update product metadata, status, or category | Admin |
+| `DELETE` | `/api/products/:id` | Delete product and its Cloudinary images | Admin |
+| `POST` | `/api/products/:id/images` | Append product images (up to 10 total per product) | Admin |
+| `DELETE` | `/api/products/:id/images/:imageId` | Delete a single product image from DB & Cloudinary | Admin |
+| `POST` | `/api/products/:id/variants` | Add variant (auto-generated SKU, size, color, price, stock) | Admin |
+| `PATCH` | `/api/products/:id/variants/:variantId` | Update variant size, color, price, or stock | Admin |
+| `DELETE` | `/api/products/:id/variants/:variantId` | Delete product variant | Admin |
 
 ### 🛒 Cart (`/api/cart`)
 | Method | Endpoint | Description | Access |
 |---|---|---|---|
-| `GET` | `/api/cart` | Get active user cart with populated variant details | Authenticated |
-| `POST` | `/api/cart/items` | Add item/variant to cart with inventory check | Authenticated |
-| `PATCH` | `/api/cart/items/:itemId` | Update cart item quantity | Authenticated |
-| `DELETE`| `/api/cart/items/:itemId` | Remove item from cart | Authenticated |
-| `DELETE`| `/api/cart` | Empty all items from active cart | Authenticated |
+| `GET` | `/api/cart` | Fetch active cart with variant/product details and `decimal.js` totals | Authenticated |
+| `POST` | `/api/cart/items` | Add variant quantity to active cart (transactional stock check) | Authenticated |
+| `PATCH` | `/api/cart/items/:itemId/decrease` | Decrement item quantity by 1 (removes item when quantity reaches 0) | Authenticated |
+| `DELETE` | `/api/cart/items/:itemId` | Remove a specific item from active cart | Authenticated |
+| `DELETE` | `/api/cart` | Clear all items from active cart | Authenticated |
 
-### 📦 Orders & Payments (`/api/orders`, `/api/payments`)
+### 📦 Orders (`/api/orders`)
 | Method | Endpoint | Description | Access |
 |---|---|---|---|
-| `POST` | `/api/orders/checkout` | Convert active cart to confirmed order | Authenticated |
-| `GET` | `/api/orders/my-orders` | List logged-in user order history | Authenticated |
-| `GET` | `/api/orders/:orderId` | Retrieve order breakdown and items | Authenticated |
-| `PATCH` | `/api/orders/:orderId/status` | Update order fulfillment status | Admin |
-| `POST` | `/api/payments` | Record payment transaction | Authenticated |
+| `POST` | `/api/orders/checkout` | Transactional checkout: lock stock, snapshot items/address, create `PENDING` order | Authenticated |
+| `GET` | `/api/orders/my-orders` | List authenticated customer's orders (newest first) with items | Authenticated |
+| `GET` | `/api/orders/:id` | Get order with items & payments (owner or `ADMIN`) | Authenticated |
+| `PATCH` | `/api/orders/:id/cancel` | Cancel eligible order with `cancellationReason`, restock variants, fail pending payments | Authenticated |
+| `GET` | `/api/orders` | List all orders (newest first) with items | Admin |
+| `PATCH` | `/api/orders/:id/status` | Update status (`CONFIRMED`, `PROCESSING`, `SHIPPED`, `DELIVERED`, `CANCELLED`); handles restock & COD settlement | Admin |
+
+### 💳 Payments (`/api/payments`)
+| Method | Endpoint | Description | Access | Status |
+|---|---|---|---|---|
+| `POST` | `/api/payments/initiate` | Lock order, reuse/create `PENDING` Stripe payment, create/validate Stripe Checkout Session | Authenticated | **WIP** *(session ID persistence & URL return pending)* |
+| `GET` | `/api/payments/order/:orderId` | List payment attempts for an order (owner or `ADMIN`) | Authenticated | Implemented |
+| `POST` | `/api/payments/webhook` | Payment provider webhook endpoint | Public | **Stub** *(returns `"Not implemented yet"`)* |
 
 ### ⚙️ Site Settings (`/api/settings`)
 | Method | Endpoint | Description | Access |
 |---|---|---|---|
-| `GET` | `/api/settings` | Retrieve all site settings | Public |
-| `GET` | `/api/settings/:key` | Retrieve specific site setting by key | Public |
-| `PUT` | `/api/settings` | Upsert store setting key-value pair | Admin |
+| `GET` | `/api/settings` | List all site settings | Public |
+| `GET` | `/api/settings/:key` | Fetch a setting by unique key | Public |
+| `PUT` | `/api/settings` | Upsert a key-value JSON setting | Admin |
 
 ---
 
-## 📜 Coding Conventions & Guidelines
+## 🧪 Integration Testing (Vitest & Supertest)
 
-When contributing or extending backend services, please refer to [`AGENTS.md`](AGENTS.md) for mandatory guidelines:
-- **Contract Verification**: Always run `npm run contract:emit` after altering `contract.prisma`.
-- **Compile Verification**: Always run `npm run build` or `npx tsc --noEmit` before committing code to ensure zero TypeScript errors.
-- **Cloudinary Assets**: Follow the image patterns documented in [`helpers/FILE_HANDLING_GUIDE.md`](helpers/FILE_HANDLING_GUIDE.md).
+Tests are configured in [`server/vitest.config.ts`](server/vitest.config.ts) with `fileParallelism: false` to prevent cross-file interference on shared database tables.
+
+### Test Database Isolation & Cleanup
+- **[`server/tests/setup.ts`](server/tests/setup.ts):** Reads `TEST_DATABASE_URL` from `server/.env.test` and refuses to boot unless the URL targets `localhost:5544/nizak_test`, preventing accidental runs against a development or production database.
+- **[`server/tests/helpers/reset-db.ts`](server/tests/helpers/reset-db.ts):** Re-verifies `NODE_ENV === "test"` and `localhost:5544/nizak_test`, then clears all 12 tables in reverse foreign-key order inside a single transaction.
+- **[`server/tests/helpers/fixtures.ts`](server/tests/helpers/fixtures.ts):** Provides reusable `Category`, `User`, and `Address` factory helpers.
+
+### Current Test Suites
+- **[`server/tests/health.test.ts`](server/tests/health.test.ts):** HTTP Supertest smoke test asserting `GET /health` returns `200` with `{ status: "ok", message: "Server is running smoothly" }`.
+- **[`server/tests/payment.test.ts`](server/tests/payment.test.ts):** End-to-end service integration suite covering DB connectivity, category/customer/address/product creation, cart stock non-deduction, transactional checkout (`decimal.js` total verification + address snapshot), **concurrent payment initiation (`Promise.all`)** verifying only a single `PENDING` Stripe payment row is created under race conditions, and sequential idempotent re-initiation.
+
+> **Test Note:** `tests/payment.test.ts` currently exercises `paymentService.initiatePayment` directly without mocking the Stripe SDK, so running `npm test` requires the isolated Postgres instance on `localhost:5544/nizak_test` and a valid `STRIPE_SECRET_KEY`.
 
 ---
+
+## 🗺️ Implementation Status & Roadmap
+
+### Completed
+- Core Express 5 architecture, Zod request validation, Multer/Cloudinary upload pipeline, centralized `AppError` handling, and standardized `sendSuccess` responses.
+- Full `auth` (OTP registration, JWT/refresh token rotation & reuse detection, password reset), `user` (profile, avatar, default-promoting address book, password & dual-OTP email changes, admin user management), `category`, `product` (multi-image gallery, variants, auto-slug & auto-SKU), `cart`, `order` (transactional checkout, row locking, stock restoration on cancel, COD settlement on delivery), and `setting` modules.
+- Stripe client config, Checkout Session creation (with idempotency keys), retrieval, and session state/metadata/amount/currency validation.
+- Isolated Vitest test harness with transactional DB reset and concurrency test coverage.
+
+### Work in Progress / Remaining
+- **Stripe Persistence & Response:** Persist `session.id` to `Payment.transactionId` after creating a Stripe Checkout Session and return the checkout URL (`session.url`) to callers; move `success_url` / `cancel_url` to environment variables.
+- **Stripe Webhook Fulfillment:** Preserve raw request bytes (`express.raw`) on the webhook route, verify `Stripe-Signature` via `stripe.webhooks.constructEvent`, and handle `checkout.session.completed`, `payment_intent.payment_failed`, and `charge.refunded` atomically and idempotently.
+- **Payment Provider Tests:** Update `tests/payment.test.ts` to cover session persistence, webhook signature verification, order confirmation, failure/retry, and mocked/controlled provider behavior.
+- **Additional Hardening:** Wire `express-rate-limit` middleware (installed, not yet applied), set `emailVerified: true` during `registerVerify`, convert plain `Error` throws in `auth.service.ts` (`login`, `refreshToken`) to typed `AppError` (`401`/`403`), align `generateJWT` payload key (`role` vs `roler`), and generate a formal Prisma 8 migration for the post-baseline schema additions (`customer_order.cancellationReason` and `product_variant (productId, sku)` unique constraint).
+- **Frontends & Future Providers:** Build `client/` and `admin/` apps; implement Paymob if needed for local EGP processing.
+
+---
+
+## 📜 Contributing & Guidelines
+
+See [`AGENTS.md`](AGENTS.md) for backend conventions, including mandatory `npm run contract:emit` after schema edits and `npx tsc --noEmit` / `npm run build` verification.
 
 ## 📄 License
 
-This project is licensed under the [ISC License](LICENSE).
+ISC (per [`server/package.json`](server/package.json)).

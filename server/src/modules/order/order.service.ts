@@ -71,7 +71,7 @@ export async function checkout(userId: string, input: CheckoutBodyInput) {
     latitude: savedAddress.latitude,
     longitude: savedAddress.longitude,
   };
-
+  
   return await db.transaction(async (tx) => {
     const cart = await tx.orm.public.Cart.where({ userId, status: "ACTIVE" })
       .forNoKeyUpdate()
@@ -120,7 +120,7 @@ export async function checkout(userId: string, input: CheckoutBodyInput) {
 
       if (variant.stock < item.quantity) {
         throw new AppError(
-          `Product variant ${variant.sku} has insufficient stock`,
+          `Product variant ${variant.sku} has ${variant.stock} in stock`,
           400,
         );
       }
