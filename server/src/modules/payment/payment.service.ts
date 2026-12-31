@@ -105,8 +105,66 @@ export async function initiatePayment(
   ) {
     throw new AppError("Checkout session mismatch", 409);
   }
-  
-  return paymentDetails;
+
+  await db.transaction(async (tx) => {
+    const order = await tx.orm.public.CustomerOrder.where({
+      id: orderId,
+      userId,
+    })
+      .forNoKeyUpdate()
+      .first();
+
+    if (!order) {
+      throw new AppError("Order not fount", 404);
+    }
+
+    if (order.status === "CANCELLED") {
+      throw new AppError("Order has already been cancelled", 409);
+    }
+
+    if (order.status !== "PENDING") {
+      throw new AppError("Order is not awaiting payment", 400);
+    }
+
+    const payment = await tx.orm.public.Payment.where({
+      id: paymentDetails.paymentId,
+      orderId: order.id,
+    }).first();
+
+    if (!payment) {
+      throw new AppError("Payment not found", 404);
+    }
+
+    if (payment.status !== "PENDING") {
+      throw new AppError("Payment is not pending", 409);
+    }
+
+    // temp
+    if (payment.provider !== "STRIPE") {
+      throw new AppError("Temporary Error We Need Only Stripe now", 400);
+    }
+
+    if (
+      payment.transactionId !== null &&
+      payment.transactionId !== session.id
+    ) {
+      throw new AppError("You session has already been processed", 409);
+    }
+
+    if (payment.transactionId === null) {
+      await tx.orm.public.Payment.where({
+        id: payment.id,
+      }).update({
+        transactionId: session.id,
+      });
+    }
+  });
+
+  return {
+    ...paymentDetails,
+    transactionId: session.id,
+    checkoutUrl: session.url,
+  };
 }
 
 export async function getPaymentByOrderId(

@@ -1,4 +1,4 @@
-import { describe, it, expect, afterAll, beforeAll } from "vitest";
+import { describe, it, expect, afterAll, beforeAll, vi } from "vitest";
 import { db } from "../src/prisma/db.js";
 import { categoryService } from "../src/modules/category/category.service.js";
 import { userService } from "../src/modules/user/user.service.js";
@@ -10,6 +10,29 @@ import { paymentService } from "../src/modules/payment/payment.service.js";
 import crypto from "node:crypto";
 import { resetDB } from "./helpers/reset-db.js";
 import Decimal from "decimal.js";
+
+vi.mock("../src/modules/payment/providers/stripe.provider.js", () => {
+  const sessions = new Map();
+
+  return {
+    createStripeCheckoutSession: vi.fn(
+      async (paymentId, orderId, amount, currency) => {
+        const session = {
+          id: `cs_test_${paymentId}`,
+          status: "open",
+          url: "https://checkout.example.test",
+          metadata: { paymentId, orderId },
+          amount_total: amount,
+          currency,
+        };
+
+        sessions.set(session.id, session);
+        return session;
+      },
+    ),
+    getStripeCheckoutSession: vi.fn(async (id) => sessions.get(id)),
+  };
+});
 
 let category: Awaited<ReturnType<typeof categoryService.createCategory>>;
 let customer: Awaited<ReturnType<typeof db.orm.public.User.create>>;
@@ -156,11 +179,14 @@ describe("Payment Flow", () => {
       provider: provider,
       amount: order.totalAmount,
       currency: order.currency,
+      transactionId: payment.transactionId,
     });
     expect(payment.orderId).toBe(order.id);
     expect(payment.amount).toBe(total.toNumber());
     expect(payment.currency).toBe("egp");
     expect(secondPayment.paymentId).toBe(payment.paymentId);
+    expect(payment.transactionId).toBe(`cs_test_${payment.paymentId}`);
+    expect(secondPayment.transactionId).toBe(payment.transactionId);
   });
 
   it("Check idempotency on payment", async () => {
