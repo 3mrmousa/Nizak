@@ -1,12 +1,12 @@
 import { db } from "../../prisma/db.js";
 import AppError from "../../utils/errors/AppError.js";
 import type { InitiatePaymentBodyInput } from "./payment.schema.js";
-import Decimal from "decimal.js";
 import {
   createStripeCheckoutSession,
   getStripeCheckoutSession,
 } from "./providers/stripe.provider.js";
 import type Stripe from "stripe";
+import { toMinorUnits } from "../../utils/payment/payment.utils.js";
 // ========================= CUSTOMER OPERATIONS =========================
 
 export async function initiatePayment(
@@ -53,14 +53,7 @@ export async function initiatePayment(
       throw new AppError("Order has another pending payment", 400);
     }
 
-    const amount = new Decimal(order.totalAmount).mul(100);
-    if (
-      !amount.isInteger() ||
-      !amount.gt(0) ||
-      !Number.isSafeInteger(amount.toNumber())
-    ) {
-      throw new AppError("Invalid order amount", 400);
-    }
+    const amount = toMinorUnits(order.totalAmount);
 
     const existingPayment = payments.find(
       (p) => p.status === "PENDING" && p.provider === "STRIPE",
@@ -79,7 +72,7 @@ export async function initiatePayment(
     return {
       paymentId: payment.id,
       orderId,
-      amount: amount.toNumber(),
+      amount: amount,
       currency: order.currency.toLowerCase(),
       transactionId: payment.transactionId,
     };
@@ -228,14 +221,19 @@ export async function handleWebhook(event: Stripe.Event) {
       throw new AppError("Session mismatch", 409);
     }
 
-    if (
-      session.amount_total === null ||
-      !new Decimal(payment.amount).mul(100).eq(session.amount_total)
-    ) {
+    if (session.amount_total !== toMinorUnits(payment.amount)) {
       throw new AppError("Payment amount mismatch", 409);
     }
 
     if (session.currency !== payment.currency.toLowerCase()) {
+      throw new AppError("Payment currency mismatch", 409);
+    }
+
+    if (toMinorUnits(payment.amount) !== toMinorUnits(order.totalAmount)) {
+      throw new AppError("Payment amount mismatch", 409);
+    }
+
+    if (payment.currency.toLowerCase() !== order.currency.toLowerCase()) {
       throw new AppError("Payment currency mismatch", 409);
     }
 
@@ -244,6 +242,19 @@ export async function handleWebhook(event: Stripe.Event) {
     if (payment.status !== "PENDING") {
       throw new AppError("Invalid payment", 409);
     }
+
+    if (order.status !== "PENDING") {
+      throw new AppError("Order is not awaiting payment", 409);
+    }
+
+    await tx.orm.public.Payment.where({ id: payment.id }).update({
+      status: "SUCCEEDED",
+      paidAt: new Date().toISOString(),
+    });
+
+    await tx.orm.public.CustomerOrder.where({ id: order.id }).update({
+      status: "CONFIRMED",
+    });
   });
 }
 

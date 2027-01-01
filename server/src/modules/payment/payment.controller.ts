@@ -50,8 +50,10 @@ export const webhook = asyncHandler(
 
     const event = verifyStripeWebhook(req.body, signature);
 
+    await paymentService.handleWebhook(event);
+
     sendSuccess(res, {
-      message: "Not implemented yet",
+      message: "Webhook processed successfully",
     });
   },
 );

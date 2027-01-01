@@ -11,6 +11,8 @@ import { getStripeCheckoutSession } from "../src/modules/payment/providers/strip
 import crypto from "node:crypto";
 import { resetDB } from "./helpers/reset-db.js";
 import Decimal from "decimal.js";
+import { toMinorUnits } from "../src/utils/payment/payment.utils.js";
+import type Stripe from "stripe";
 
 vi.mock("../src/modules/payment/providers/stripe.provider.js", () => {
   const sessions = new Map();
@@ -167,7 +169,7 @@ describe("Payment Flow", () => {
       paymentService.initiatePayment(customer.id, input),
     ]);
 
-    const total = new Decimal(order.totalAmount).mul(100);
+    const total = toMinorUnits(order.totalAmount);
 
     const payments = await db.orm.public.Payment.where({
       orderId: order.id,
@@ -183,7 +185,7 @@ describe("Payment Flow", () => {
       transactionId: payment.transactionId,
     });
     expect(payment.orderId).toBe(order.id);
-    expect(payment.amount).toBe(total.toNumber());
+    expect(payment.amount).toBe(total);
     expect(payment.currency).toBe("egp");
     expect(secondPayment.paymentId).toBe(payment.paymentId);
     expect(payment.transactionId).toBe(`cs_test_${payment.paymentId}`);
@@ -207,5 +209,36 @@ describe("Payment Flow", () => {
     expect(getStripeCheckoutSession).toHaveBeenCalledWith(
       payment.transactionId,
     );
+  });
+
+  it("handles a successful Stripe payment", async () => {
+    const event = {
+      type: "checkout.session.completed",
+      data: {
+        object: {
+          id: payment.transactionId,
+          payment_status: "paid",
+          amount_total: 35098,
+          currency: "egp",
+          metadata: {
+            paymentId: payment.paymentId,
+            orderId: order.id,
+          },
+        },
+      },
+    };
+
+    await paymentService.handleWebhook(event as unknown as Stripe.Event);
+
+    const updatedPayment = await db.orm.public.Payment.where({
+      id: payment.paymentId,
+    }).first();
+    const updatedOrder = await db.orm.public.CustomerOrder.where({
+      id: order.id,
+    }).first();
+
+    expect(updatedOrder?.status).toBe("CONFIRMED");
+    expect(updatedPayment?.status).toBe("SUCCEEDED");
+    expect(updatedPayment?.paidAt).toBeTruthy();
   });
 });
