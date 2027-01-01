@@ -7,6 +7,8 @@ import type {
   InitiatePaymentBodyInput,
   GetPaymentByOrderParamsInput,
 } from "./payment.schema.js";
+import AppError from "../../utils/errors/AppError.js";
+import { verifyStripeWebhook } from "./providers/stripe.provider.js";
 
 // ========================= CUSTOMER =========================
 
@@ -39,8 +41,15 @@ export const getByOrder = asyncHandler(
 // ========================= WEBHOOKS =========================
 
 export const webhook = asyncHandler(
-  async (_req: Request, res: Response): Promise<void> => {
-    // TODO: call paymentService.handleWebhook and send response
+  async (req: Request, res: Response): Promise<void> => {
+    const signature = req.get("stripe-signature");
+
+    if (!signature || !Buffer.isBuffer(req.body)) {
+      throw new AppError("Invalid webhook request", 400);
+    }
+
+    const event = verifyStripeWebhook(req.body, signature);
+
     sendSuccess(res, {
       message: "Not implemented yet",
     });

@@ -11,10 +11,7 @@ import { connectRedis } from "./config/redis.config.js";
 const app = express();
 const port = process.env.PORT || 5000;
 
-const allowedOrigins = [
-  process.env.CLIENT_URL,
-  process.env.ADMIN_URL,
-];
+const allowedOrigins = [process.env.CLIENT_URL, process.env.ADMIN_URL];
 
 app.use(helmet());
 app.use(
@@ -29,6 +26,7 @@ app.use(
     credentials: true,
   }),
 );
+app.use("/api/payments/webhook", express.raw({ type: "application/json" }));
 app.use(express.json());
 app.use(cookieParser());
 

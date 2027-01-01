@@ -6,6 +6,7 @@ import {
   createStripeCheckoutSession,
   getStripeCheckoutSession,
 } from "./providers/stripe.provider.js";
+import type Stripe from "stripe";
 // ========================= CUSTOMER OPERATIONS =========================
 
 export async function initiatePayment(
@@ -186,8 +187,64 @@ export async function getPaymentByOrderId(
 
 // ========================= WEBHOOKS =========================
 
-export async function handleWebhook() {
-  // TODO: implement payment webhook handler
+export async function handleWebhook(event: Stripe.Event) {
+  if (event.type !== "checkout.session.completed") {
+    return;
+  }
+
+  const session = event.data.object;
+
+  if (session.payment_status !== "paid") return;
+
+  const orderId = session.metadata?.orderId;
+  const paymentId = session.metadata?.paymentId;
+
+  if (!orderId || !paymentId) return;
+
+  await db.transaction(async (tx) => {
+    const order = await tx.orm.public.CustomerOrder.where({ id: orderId })
+      .forNoKeyUpdate()
+      .first();
+
+    if (!order) {
+      throw new AppError("Order not found", 404);
+    }
+
+    const payment = await tx.orm.public.Payment.where({
+      id: paymentId,
+      orderId: order.id,
+    }).first();
+
+    if (!payment) {
+      throw new AppError("Payment not found", 404);
+    }
+
+    // temp
+    if (payment.provider !== "STRIPE") {
+      throw new AppError("Temporary Error We Need Only Stripe now", 400);
+    }
+
+    if (payment.transactionId !== session.id) {
+      throw new AppError("Session mismatch", 409);
+    }
+
+    if (
+      session.amount_total === null ||
+      !new Decimal(payment.amount).mul(100).eq(session.amount_total)
+    ) {
+      throw new AppError("Payment amount mismatch", 409);
+    }
+
+    if (session.currency !== payment.currency.toLowerCase()) {
+      throw new AppError("Payment currency mismatch", 409);
+    }
+
+    if (payment.status === "SUCCEEDED") return;
+
+    if (payment.status !== "PENDING") {
+      throw new AppError("Invalid payment", 409);
+    }
+  });
 }
 
 export const paymentService = {

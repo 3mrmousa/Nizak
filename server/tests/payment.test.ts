@@ -7,6 +7,7 @@ import { cartService } from "../src/modules/cart/cart.service.js";
 import { orderService } from "../src/modules/order/order.service.js";
 import { paymentService } from "../src/modules/payment/payment.service.js";
 // import { hashPassword } from "../src/utils/password/passwordFunctions.js";
+import { getStripeCheckoutSession } from "../src/modules/payment/providers/stripe.provider.js";
 import crypto from "node:crypto";
 import { resetDB } from "./helpers/reset-db.js";
 import Decimal from "decimal.js";
@@ -201,5 +202,10 @@ describe("Payment Flow", () => {
 
     expect(payments).toHaveLength(1);
     expect(newPayment.paymentId).toBe(payment.paymentId);
+    expect(newPayment.transactionId).toBe(payment.transactionId);
+    expect(newPayment.checkoutUrl).toBe(payment.checkoutUrl);
+    expect(getStripeCheckoutSession).toHaveBeenCalledWith(
+      payment.transactionId,
+    );
   });
 });
