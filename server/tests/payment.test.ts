@@ -240,5 +240,12 @@ describe("Payment Flow", () => {
     expect(updatedOrder?.status).toBe("CONFIRMED");
     expect(updatedPayment?.status).toBe("SUCCEEDED");
     expect(updatedPayment?.paidAt).toBeTruthy();
+
+    await paymentService.handleWebhook(event as unknown as Stripe.Event);
+    const secondPayment = await db.orm.public.Payment.where({
+      id: payment.paymentId,
+    }).first();
+
+    expect(secondPayment?.paidAt).toBe(updatedPayment?.paidAt);
   });
 });
